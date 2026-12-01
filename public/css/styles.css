@@ -1196,6 +1196,93 @@ a:hover {
    RESPONSIVE DESIGN
    ============================================= */
 
+/* Sidebar minimize / maximize button (injected by utils.js) */
+.sidebar-collapse-btn {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin: 0 0 -36px auto;
+  padding: 0;
+  background: var(--color-primary);
+  color: var(--color-text-inverse);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.sidebar-collapse-btn:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.sidebar-collapse-btn svg {
+  width: 20px;
+  height: 20px;
+  transition: transform var(--transition-base);
+}
+
+/* Leave room for the button beside the logo */
+.app-sidebar .sidebar-logo {
+  padding-right: 44px;
+  min-height: 36px;
+}
+
+/* Desktop / tablet: minimized sidebar is an icon-only rail */
+@media (min-width: 769px) {
+  .app-sidebar {
+    transition: width var(--transition-base), padding var(--transition-base);
+  }
+
+  .app-main {
+    transition: margin-left var(--transition-base), max-width var(--transition-base);
+  }
+
+  html.sidebar-collapsed {
+    --sidebar-width: 64px;
+  }
+
+  html.sidebar-collapsed .app-sidebar {
+    padding: var(--space-md) var(--space-sm);
+  }
+
+  html.sidebar-collapsed .sidebar-logo,
+  html.sidebar-collapsed .sidebar-section-title {
+    display: none;
+  }
+
+  html.sidebar-collapsed .sidebar-collapse-btn {
+    margin: 0 auto var(--space-md);
+  }
+
+  html.sidebar-collapsed .sidebar-collapse-btn svg {
+    transform: rotate(180deg);
+  }
+
+  html.sidebar-collapsed .sidebar-nav-link {
+    position: relative;
+    justify-content: center;
+    gap: 0;
+    padding: var(--space-sm);
+    font-size: 0;
+  }
+
+  html.sidebar-collapsed .sidebar-section {
+    margin-top: var(--space-md);
+    padding-top: var(--space-md);
+  }
+
+  html.sidebar-collapsed .chat-unread-badge {
+    position: absolute;
+    top: 0;
+    right: 0;
+    margin-left: 0 !important;
+  }
+}
+
 /* Mobile Menu Toggle Button */
 .mobile-menu-toggle {
   display: none;
@@ -1249,7 +1336,21 @@ a:hover {
   .app-sidebar {
     transform: translateX(-100%);
     transition: transform var(--transition-base);
-    width: 280px;
+    width: min(280px, 85vw);
+    /* Above the sticky page header (100) so the top links are reachable; below modals (1000) */
+    z-index: 901;
+    padding-top: calc(var(--space-lg) + env(safe-area-inset-top, 0px));
+    padding-bottom: calc(var(--space-2xl) + env(safe-area-inset-bottom, 0px));
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+
+  .sidebar-overlay {
+    z-index: 900;
+  }
+
+  .sidebar-collapse-btn {
+    top: env(safe-area-inset-top, 0px);
   }
   
   .app-sidebar.open {
