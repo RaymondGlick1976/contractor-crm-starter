@@ -1215,6 +1215,15 @@ window.applyRoleRestrictions = applyRoleRestrictions;
 // MOBILE MENU FUNCTIONALITY
 // =============================================
 
+const SIDEBAR_COLLAPSED_KEY = 'sidebar_collapsed';
+
+// Apply the remembered minimized state right away so the page doesn't jump on load
+try {
+  if (localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1') {
+    document.documentElement.classList.add('sidebar-collapsed');
+  }
+} catch (e) { /* non-critical */ }
+
 function initMobileMenu() {
   // Only run on pages with sidebar
   const sidebar = document.querySelector('.app-sidebar');
@@ -1247,6 +1256,47 @@ function initMobileMenu() {
   
   // Insert overlay
   document.body.appendChild(overlay);
+
+  // Minimize / maximize button at the top of the sidebar.
+  // Phone: closes the slide-out menu. Desktop/tablet: shrinks the sidebar to an icon rail (remembered).
+  const isMobile = () => window.innerWidth <= 768;
+  const root = document.documentElement;
+  const collapseBtn = document.createElement('button');
+  collapseBtn.type = 'button';
+  collapseBtn.className = 'sidebar-collapse-btn';
+  collapseBtn.innerHTML = `
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="11 17 6 12 11 7"/>
+      <polyline points="18 17 13 12 18 7"/>
+    </svg>
+  `;
+  sidebar.insertBefore(collapseBtn, sidebar.firstChild);
+
+  function labelCollapseBtn() {
+    const label = (!isMobile() && root.classList.contains('sidebar-collapsed')) ? 'Maximize menu' : 'Minimize menu';
+    collapseBtn.setAttribute('aria-label', label);
+    collapseBtn.title = label;
+  }
+  labelCollapseBtn();
+
+  collapseBtn.addEventListener('click', () => {
+    if (isMobile()) {
+      closeSidebar();
+      return;
+    }
+    const collapsed = root.classList.toggle('sidebar-collapsed');
+    try { localStorage.setItem(SIDEBAR_COLLAPSED_KEY, collapsed ? '1' : '0'); } catch (e) { /* non-critical */ }
+    labelCollapseBtn();
+  });
+
+  // Icon-only rail has no text, so give each link a hover tooltip
+  sidebar.addEventListener('mouseover', (e) => {
+    const link = e.target.closest && e.target.closest('.sidebar-nav-link');
+    if (link && !link.title) {
+      const text = Array.from(link.childNodes).filter(n => n.nodeType === 3).map(n => n.textContent).join(' ').trim();
+      if (text) link.title = text;
+    }
+  });
   
   // Toggle sidebar
   function toggleSidebar() {
@@ -1290,6 +1340,7 @@ function initMobileMenu() {
       if (window.innerWidth > 768) {
         closeSidebar();
       }
+      labelCollapseBtn();
     }, 100);
   });
 }
