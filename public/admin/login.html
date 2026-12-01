@@ -59,7 +59,9 @@
     }
 
     function safeNext() {
-      return next && next.startsWith('/admin/') && !next.startsWith('/admin/login') ? next : '/admin/index.html';
+      if (next && next.startsWith('/admin/') && !next.startsWith('/admin/login')) return next;
+      // Land on the Deals Pipeline; team members who can't see it go to the Dashboard
+      return getCurrentUser()?.permissions?.can_view_pipeline ? '/admin/pipeline.html' : '/admin/index.html';
     }
 
     // Already signed in? Go straight in.
