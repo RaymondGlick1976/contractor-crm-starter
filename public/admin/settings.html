@@ -2509,6 +2509,17 @@
           <label class="form-label">Email</label>
           <input type="email" class="form-input" value="${escapeHtml(user.email || '')}" readonly>
           <div class="form-help">Team members change their own password from the sign-in page.</div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Mobile Phone</label>
+          <input type="tel" id="user-phone" class="form-input" placeholder="e.g., 413-555-0123">
+          <div class="form-help">Used only to text this person when they are @mentioned in Team Chat</div>
+        </div>
+        <div class="form-group">
+          <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+            <input type="checkbox" id="user-chat-alerts" ${user.chat_text_alerts === false ? '' : 'checked'}>
+            <span>Text me when I am mentioned in Team Chat</span>
+          </label>
         </div>` : `
         <div class="form-group">
           <label class="form-label">Email *</label>
@@ -2523,6 +2534,9 @@
           </select>
         </div>
       `;
+
+      // Set as a property rather than in the HTML so the value can't break the markup
+      if (isEdit) content.querySelector('#user-phone').value = user.phone || '';
 
       const footer = createElement('div', { className: 'flex justify-end gap-md' });
       const cancelBtn = createElement('button', { className: 'btn btn-secondary', textContent: 'Cancel' });
@@ -2548,7 +2562,11 @@
               const newRole = appRoles.find(r => r.id === role_id);
               if (!newRole?.can_manage_users) { showToast('You can\'t remove your own user-management access', 'error'); return; }
             }
-            const { error } = await supabase.from('app_users').update({ name, role_id }).eq('id', user.id);
+            const phone = $('#user-phone').value.trim();
+            if (phone && phone.replace(/\D/g, '').replace(/^1/, '').length !== 10) { showToast('Mobile phone must be a 10-digit US number', 'error'); return; }
+            const { error } = await supabase.from('app_users')
+              .update({ name, role_id, phone: phone || null, chat_text_alerts: $('#user-chat-alerts').checked })
+              .eq('id', user.id);
             if (error) throw error;
             showToast('Team member updated', 'success');
           } else {
@@ -2642,7 +2660,7 @@
         { key: 'can_accept_quotes', label: 'Accept Quotes', desc: 'Can mark a quote as accepted / approve it on the customer\'s behalf', section: 'Quotes' },
         { key: 'can_convert_quotes', label: 'Convert Quotes', desc: 'Can convert an accepted quote to an invoice (and unconvert)', section: 'Quotes' },
         { key: 'can_view_invoices', label: 'View Invoices', desc: 'Can see the invoices page', section: 'Invoices' },
-        { key: 'can_send_invoices', label: 'Send Invoices', desc: 'Can create and send invoices', section: 'Invoices' }
+        { key: 'can_send_invoices', label: 'Send Invoices', desc: 'Can edit invoices and send, resend or text them to customers', section: 'Invoices' }
       ];
       
       // Group permissions by section

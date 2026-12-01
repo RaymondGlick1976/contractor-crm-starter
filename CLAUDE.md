@@ -71,7 +71,7 @@ All email goes through Resend via helpers in `netlify/functions/utils.js` (`plat
 
 ## Environment variables
 
-See `.env.example`. Required: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, `EMAIL_FROM`, `SITE_URL`. Optional feature groups: `STRIPE_*` (all three or none), `GOOGLE_CLIENT_*` (both or none), `RESEND_WEBHOOK_SECRET`, `BOOKING_TOKEN_SECRET`. Features hide themselves in Settings when their variables are missing. `scripts/inject-env.js` replaces `__SUPABASE_URL__`, `__SUPABASE_ANON_KEY__`, `__STRIPE_PUBLISHABLE_KEY__`, `__SITE_URL__` in `public/js/utils.js` at build time — only public values, never the service key.
+See `.env.example`. Required: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, `EMAIL_FROM`, `SITE_URL`. Optional feature groups: `STRIPE_*` (all three or none), `GOOGLE_CLIENT_*` (both or none), `TWILIO_*` (Team Chat text alerts), `RESEND_WEBHOOK_SECRET`, `BOOKING_TOKEN_SECRET`. Features hide themselves in Settings when their variables are missing. `scripts/inject-env.js` replaces `__SUPABASE_URL__`, `__SUPABASE_ANON_KEY__`, `__STRIPE_PUBLISHABLE_KEY__`, `__SITE_URL__` in `public/js/utils.js` at build time — only public values, never the service key.
 
 ## Single-business mode
 
