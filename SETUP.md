@@ -114,14 +114,6 @@ To see delivered / bounced / opened status on sent emails:
 1. Resend → **Webhooks → Add webhook** → URL `https://your-site-name.netlify.app/.netlify/functions/resend-webhook`, select all email events.
 2. Copy the signing secret → `RESEND_WEBHOOK_SECRET` in Netlify → redeploy.
 
-## 10. (Optional) Text alerts for Team Chat
-
-Team Chat works without this. When someone is @mentioned they get a to-do either way; with Twilio set up they also get a text.
-
-1. Create a [Twilio](https://www.twilio.com) account, buy a phone number, and complete Twilio's US messaging registration for it (A2P 10DLC for a local number, or toll-free verification). Carriers block texts until that is approved.
-2. In Netlify add `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_FROM_NUMBER` (your Twilio number as `+1XXXXXXXXXX`), then redeploy.
-3. In the app: **Settings → Team Members → edit a team member** and add their mobile phone.
-
 ---
 
 ## Running it on your computer

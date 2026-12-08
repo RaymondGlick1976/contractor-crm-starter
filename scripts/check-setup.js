@@ -31,9 +31,6 @@ const OPTIONAL = {
   GOOGLE_CLIENT_ID: 'Google Calendar sync',
   GOOGLE_CLIENT_SECRET: 'Google Calendar sync',
   RESEND_WEBHOOK_SECRET: 'Email delivery/bounce tracking (Resend webhook)',
-  TWILIO_ACCOUNT_SID: 'Team Chat text alerts (Twilio)',
-  TWILIO_AUTH_TOKEN: 'Team Chat text alerts (Twilio)',
-  TWILIO_FROM_NUMBER: 'Team Chat text alerts (or TWILIO_MESSAGING_SERVICE_SID)',
   BOOKING_TOKEN_SECRET: 'Optional; derived from the service key when unset'
 };
 
