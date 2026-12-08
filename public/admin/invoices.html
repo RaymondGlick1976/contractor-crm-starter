@@ -301,7 +301,7 @@
         const amt = p.amount_type === 'percentage' ? base * (v / 100) : v;
         sum += amt;
         return `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #eee;">
-          <div><div style="font-weight:500;">${p.name || ''}</div>${p.due_description ? `<div style="font-size:12px;color:#666;">${p.due_description}</div>` : ''}</div>
+          <div><div style="font-weight:500;">${p.name || ''}${p.amount_type === 'percentage' ? ` (${+(parseFloat(p.amount_value) || 0)}%)` : ''}</div>${p.due_description ? `<div style="font-size:12px;color:#666;">${p.due_description}</div>` : ''}</div>
           <div style="font-weight:500;white-space:nowrap;">${formatCurrency(amt)}</div></div>`;
       }).join('');
       const warn = Math.abs(sum - total) > 0.005
@@ -329,7 +329,7 @@
         const status = applied >= amt - 0.005 ? 'paid' : applied > 0.005 ? 'partial' : 'due';
         const [label, color] = labels[status];
         return `<tr>
-          <td style="padding: 6px 0; border-bottom: 1px solid #e2e8f0; color: #334155; font-size: 12px;"><strong>${p.name || ''}</strong>${p.due_description ? `<br><span style="color: #64748b; font-size: 11px;">${p.due_description}</span>` : ''}</td>
+          <td style="padding: 6px 0; border-bottom: 1px solid #e2e8f0; color: #334155; font-size: 12px;"><strong>${p.name || ''}${p.amount_type === 'percentage' ? ` (${+(parseFloat(p.amount_value) || 0)}%)` : ''}</strong>${p.due_description ? `<br><span style="color: #64748b; font-size: 11px;">${p.due_description}</span>` : ''}</td>
           <td style="padding: 6px 8px; border-bottom: 1px solid #e2e8f0; text-align: right; white-space: nowrap; color: #334155; font-size: 12px;">${formatCurrency(amt)}</td>
           <td style="padding: 6px 0; border-bottom: 1px solid #e2e8f0; text-align: right; white-space: nowrap;"><span style="color: ${color}; font-weight: bold; font-size: 11px;">${label}</span></td>
         </tr>`;

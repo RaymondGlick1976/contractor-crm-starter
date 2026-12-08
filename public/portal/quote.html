@@ -2749,7 +2749,7 @@
           
           scheduleHtml += `
             <div style="display: flex; justify-content: space-between; margin-bottom: 4px; ${idx > 0 ? 'opacity: 0.8;' : ''}">
-              <span>${payment.name}</span>
+              <span>${payment.name}${payment.amount_type === 'percentage' ? ` (${+(parseFloat(payment.amount_value) || 0)}%)` : ''}</span>
               <span>${formatCurrency(amount)}</span>
             </div>
           `;

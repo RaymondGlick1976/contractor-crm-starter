@@ -466,7 +466,7 @@
       const items = invoice.schedule_rows.map(r => {
         const [label, color, bg] = labels[r.status] || labels.due;
         return `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid #eee;">
-          <div><div style="font-weight:500;">${r.name}</div>${r.due_description ? `<div style="font-size:12px;color:#666;">${r.due_description}</div>` : ''}</div>
+          <div><div style="font-weight:500;">${r.name}${r.percent != null ? ` (${+r.percent}%)` : ''}</div>${r.due_description ? `<div style="font-size:12px;color:#666;">${r.due_description}</div>` : ''}</div>
           <div style="text-align:right;white-space:nowrap;"><div style="font-weight:500;">${schedMoney(r.amount)}</div><span style="display:inline-block;margin-top:2px;font-size:11px;font-weight:600;color:${color};background:${bg};border-radius:10px;padding:2px 8px;">${label}</span></div></div>`;
       }).join('');
       const nextLine = next
@@ -490,7 +490,7 @@
         const amt = p.amount_type === 'percentage' ? base * (v / 100) : v;
         sum += amt;
         return `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #eee;">
-          <div><div style="font-weight:500;">${p.name || ''}</div>${p.due_description ? `<div style="font-size:12px;color:#666;">${p.due_description}</div>` : ''}</div>
+          <div><div style="font-weight:500;">${p.name || ''}${p.amount_type === 'percentage' ? ` (${+(parseFloat(p.amount_value) || 0)}%)` : ''}</div>${p.due_description ? `<div style="font-size:12px;color:#666;">${p.due_description}</div>` : ''}</div>
           <div style="font-weight:500;white-space:nowrap;">${schedMoney(amt)}</div></div>`;
       }).join('');
       const warn = Math.abs(sum - total) > 0.005

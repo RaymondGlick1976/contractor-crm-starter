@@ -164,7 +164,7 @@ function buildPaymentScheduleRows(invoice) {
     const applied = Math.min(amount, unapplied);
     unapplied -= applied;
     const status = applied >= amount - 0.005 ? 'paid' : applied > 0.005 ? 'partial' : 'due';
-    return { name: p.name || '', due_description: p.due_description || '', amount, remaining: amount - applied, status };
+    return { name: p.name || '', percent: p.amount_type === 'percentage' ? v : null, due_description: p.due_description || '', amount, remaining: amount - applied, status };
   });
 }
 
@@ -183,7 +183,7 @@ function paymentScheduleEmailHtml(invoice, formatCurrency) {
   const items = rows.map(r => {
     const [label, color] = labels[r.status];
     return `<tr>
-              <td style="padding: 8px 0; border-bottom: 1px solid #e2e8f0; color: #334155; font-size: 14px;"><strong>${r.name}</strong>${r.due_description ? `<br><span style="color: #64748b; font-size: 12px;">${r.due_description}</span>` : ''}</td>
+              <td style="padding: 8px 0; border-bottom: 1px solid #e2e8f0; color: #334155; font-size: 14px;"><strong>${r.name}${r.percent != null ? ` (${+r.percent}%)` : ''}</strong>${r.due_description ? `<br><span style="color: #64748b; font-size: 12px;">${r.due_description}</span>` : ''}</td>
               <td style="padding: 8px 8px; border-bottom: 1px solid #e2e8f0; text-align: right; white-space: nowrap; color: #334155; font-size: 14px;">${formatCurrency(r.amount)}</td>
               <td style="padding: 8px 0; border-bottom: 1px solid #e2e8f0; text-align: right; white-space: nowrap;"><span style="color: ${color}; font-weight: bold; font-size: 13px;">${label}</span></td>
             </tr>`;
