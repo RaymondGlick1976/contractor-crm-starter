@@ -546,6 +546,7 @@
         </div>
         <div class="flex items-center gap-sm">
           <button type="button" class="btn btn-secondary" id="customer-view-btn">👁️ Customer View</button>
+          <button type="button" class="btn btn-secondary" id="print-quote-btn">🖨️ Print / Save PDF</button>
           <button class="btn btn-secondary" id="save-draft-btn">Save Draft</button>
           <button class="btn btn-primary" id="send-quote-btn">Send to Customer</button>
         </div>
@@ -4673,14 +4674,15 @@
       return !isDirty;
     }
 
-    async function openCustomerView() {
+    // printMode: open the customer view straight into the print / Save as PDF dialog
+    async function openCustomerView(printMode = false) {
       let choice = 'discard';
       if (isDirty) {
         choice = await askSaveChoice({
           title: 'Save your changes?',
-          message: 'You have unsaved changes. Customer View shows the saved version of this quote. Save before opening it?',
-          saveLabel: 'Save & View',
-          discardLabel: 'View Without Saving'
+          message: `You have unsaved changes. ${printMode ? 'Printing' : 'Customer View'} uses the saved version of this quote. Save first?`,
+          saveLabel: printMode ? 'Save & Print' : 'Save & View',
+          discardLabel: printMode ? 'Print Without Saving' : 'View Without Saving'
         });
         if (choice === 'cancel') return;
       }
@@ -4710,14 +4712,15 @@
           const { error: tokenErr } = await supabase.from('quotes').update({ access_token: token }).eq('id', quoteId);
           if (tokenErr) throw tokenErr;
         }
-        win.location.href = `/portal/quote.html?token=${token}&admin=1`;
+        win.location.href = `/portal/quote.html?token=${token}&admin=1${printMode ? '&print=1&hideUnselected=1' : ''}`;
       } catch (err) {
         console.error('Customer view error:', err);
         win.close();
-        showToast('Could not open Customer View: ' + err.message, 'error');
+        showToast('Could not open the customer view: ' + err.message, 'error');
       }
     }
-    $('#customer-view-btn').addEventListener('click', openCustomerView);
+    $('#customer-view-btn').addEventListener('click', () => openCustomerView(false));
+    $('#print-quote-btn').addEventListener('click', () => openCustomerView(true));
 
     // Leaving the page by a link (Back, sidebar...) with unsaved changes: offer to save first
     document.addEventListener('click', async (e) => {
