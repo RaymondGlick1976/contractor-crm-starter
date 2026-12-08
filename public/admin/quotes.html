@@ -237,7 +237,9 @@
           <td>${formatDate(quote.created_at)}</td>
           <td>${quote.expires_at ? formatDate(quote.expires_at) : '—'}</td>
           <td class="table-actions">
-            <a href="/admin/quote-detail.html?id=${quote.id}" class="btn btn-ghost btn-sm">View</a>
+            ${quote.access_token
+              ? `<a href="/portal/quote.html?token=${quote.access_token}&admin=1" class="btn btn-ghost btn-sm">View</a>`
+              : `<button class="btn btn-ghost btn-sm" onclick="viewCustomerQuote('${quote.id}')">View</button>`}
             <a href="/admin/quote-builder.html?id=${quote.id}" class="btn btn-ghost btn-sm">Edit</a>
             ${quote.access_token ? `<a href="/portal/quote.html?token=${quote.access_token}&admin=1" target="_blank" class="btn btn-ghost btn-sm" title="View as customer">👁️</a>` : `<button class="btn btn-ghost btn-sm" onclick="generateToken('${quote.id}')" title="Generate customer link">🔗</button>`}
             <button class="btn btn-ghost btn-sm" onclick="textQuoteLink('${quote.id}')" title="Text or copy customer link">💬</button>
@@ -650,6 +652,22 @@
       const hadToken = !!q.access_token;
       await ShareLink.open({ table: 'quotes', record: q, customer: q.customers, onSent: () => loadQuotes() });
       if (!hadToken && q.access_token) loadQuotes();
+    };
+
+    // "View" opens the customer view directly (generating the link first if the quote has none)
+    window.viewCustomerQuote = async (quoteId) => {
+      try {
+        const supabase = await app.waitForSupabase();
+        const token = crypto.randomUUID();
+        const { error } = await supabase
+          .from('quotes')
+          .update({ access_token: token })
+          .eq('id', quoteId);
+        if (error) throw error;
+        window.location.href = `/portal/quote.html?token=${token}&admin=1`;
+      } catch (err) {
+        showToast('Failed to open customer view: ' + err.message, 'error');
+      }
     };
 
     window.generateToken = async (quoteId) => {
