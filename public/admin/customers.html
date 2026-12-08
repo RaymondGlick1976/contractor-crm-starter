@@ -381,6 +381,7 @@
         
         if (error) throw error;
         customers = data || [];
+        await attachPortalInfo(supabase, customers);
         renderCustomers(customers);
       } catch (err) {
         console.error('Load error:', err);
@@ -388,6 +389,47 @@
       }
     }
     
+    // Attach each customer's current portal link + last successful send so the
+    // detail view can show status. Fails soft until the Send Portal migration has run.
+    async function attachPortalInfo(supabase, list) {
+      list.forEach(c => { c._portalToken = null; c._portalSend = null; });
+      if (!list.length) return;
+      try {
+        const [{ data: tokens }, { data: sends }] = await Promise.all([
+          supabase.from('auth_tokens')
+            .select('customer_id, created_at, expires_at, revoked_at, last_opened_at, open_count')
+            .eq('token_type', 'portal_access')
+            .order('created_at', { ascending: false }),
+          supabase.from('portal_sends')
+            .select('customer_id, channel, status, created_at')
+            .order('created_at', { ascending: false }),
+        ]);
+        const latestToken = {}, latestSend = {};
+        (tokens || []).forEach(t => { if (!latestToken[t.customer_id]) latestToken[t.customer_id] = t; });
+        (sends || []).forEach(s => { if (s.status === 'sent' && !latestSend[s.customer_id]) latestSend[s.customer_id] = s; });
+        list.forEach(c => { c._portalToken = latestToken[c.id] || null; c._portalSend = latestSend[c.id] || null; });
+      } catch (e) {
+        console.error('Portal info load error:', e);
+      }
+    }
+
+    // Is there a live (not revoked, not expired) portal link for this customer?
+    function portalActive(c) {
+      const t = c._portalToken;
+      return !!(t && !t.revoked_at && new Date(t.expires_at) > new Date());
+    }
+
+    // One-line status for the detail view.
+    function portalStatusText(c) {
+      const t = c._portalToken, s = c._portalSend;
+      if (!s && !t) return 'No portal link sent yet.';
+      if (t && t.revoked_at) return 'Portal link revoked.';
+      if (t && new Date(t.expires_at) <= new Date()) return 'Portal link expired.';
+      const opened = (t && t.last_opened_at) ? ` · opened ${formatDate(t.last_opened_at)}` : ' · Not opened yet';
+      if (s) return `Portal sent ${formatDate(s.created_at)}${opened}`;
+      return `Portal link active${opened}`;
+    }
+
     function renderCustomers(data) {
       displayedCustomers = data;
       const tbody = $('#customers-tbody');
@@ -419,6 +461,7 @@
           <td>${quoteCount}</td>
           <td class="table-actions">
             <button class="btn btn-ghost btn-sm" onclick="editCustomer('${customer.id}')">Edit</button>
+            <button class="btn btn-ghost btn-sm" onclick="openSendPortal('${customer.id}')" title="Email this customer their portal link">Send Portal</button>
             <a href="/admin/quote-builder.html?customer_id=${customer.id}" class="btn btn-ghost btn-sm">New Quote</a>
           </td>
         `;
@@ -733,11 +776,19 @@
         </div>
 
         <div style="margin-top:var(--space-lg);padding-top:var(--space-lg);border-top:1px solid var(--color-border);">
-          <div style="display:flex;justify-content:flex-end;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:var(--space-md);flex-wrap:wrap;">
+            <div style="font-size:0.8rem;color:var(--color-text-muted);">${portalStatusText(customer)}</div>
+            <div style="display:flex;gap:var(--space-sm);flex-wrap:wrap;">
+              ${portalActive(customer) ? `<button type="button" class="btn btn-ghost btn-sm" onclick="revokePortal('${customer.id}')" title="Disable the current portal link">Revoke link</button>` : ''}
               <button type="button" class="btn btn-ghost btn-sm" onclick="openPortalAsAdmin('${customer.id}')" title="View customer portal as admin">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
                 Portal
               </button>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="openSendPortal('${customer.id}')" title="Email this customer their portal link">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                Send Portal
+              </button>
+            </div>
           </div>
         </div>
       `;
@@ -779,6 +830,93 @@
       } catch (err) {
         console.error(err);
         showToast('Failed to open portal', 'error');
+      }
+    };
+
+    // ==========================================
+    // SEND PORTAL (email the customer their private link)
+    // ==========================================
+
+    // Calls the portal-send function, attaching the signed-in session
+    async function portalApi(payload) {
+      const headers = { 'Content-Type': 'application/json' };
+      try {
+        const supabase = await app.waitForSupabase();
+        const { data: { session } } = await supabase.auth.getSession();
+        if (session) headers['Authorization'] = 'Bearer ' + session.access_token;
+      } catch (e) { /* the function will ask the user to sign in again */ }
+      const res = await fetch('/api/portal-send', { method: 'POST', headers, body: JSON.stringify(payload) });
+      const data = await res.json().catch(() => ({}));
+      return { ok: res.ok, data };
+    }
+
+    window.openSendPortal = async (id) => {
+      const customer = customers.find(c => c.id === id);
+      if (!customer) return;
+
+      const hasRealEmail = !!customer.email && !customer.email_is_placeholder;
+      const firstName = customer.first_name || (customer.name || '').split(' ')[0] || 'there';
+      const defaultMsg = `Hi ${firstName}, here's your personal link to your {business_name} customer portal: {link}`;
+      const emailReason = !customer.email ? 'No email on file' : (customer.email_is_placeholder ? 'No real email on file' : '');
+
+      const content = createElement('div');
+      content.innerHTML = `
+        <p class="text-muted" style="margin-bottom:var(--space-md);">Email ${escapeHtml(customer.name)} a private link to their customer portal.</p>
+        <div style="margin-bottom:var(--space-lg);">
+          <strong>To:</strong> ${hasRealEmail ? escapeHtml(customer.email) : `<span class="badge badge-draft">${emailReason}</span>`}
+        </div>
+        <div class="form-group">
+          <label class="form-label">Message</label>
+          <textarea id="sp-message" class="form-input" rows="4" style="resize:vertical;">${escapeHtml(defaultMsg)}</textarea>
+          <div class="form-help"><code>{link}</code> is required — it becomes the customer's private link and must stay in the message.</div>
+        </div>
+      `;
+
+      const footer = createElement('div', { className: 'flex justify-between' });
+      const cancelBtn = createElement('button', { type: 'button', className: 'btn btn-secondary', textContent: 'Cancel' });
+      const sendBtn = createElement('button', { type: 'button', className: 'btn btn-primary', textContent: 'Send' });
+      if (!hasRealEmail) sendBtn.disabled = true;
+      footer.appendChild(cancelBtn);
+      footer.appendChild(sendBtn);
+
+      const modal = createModal({ title: 'Send Portal Link', content, footer });
+      cancelBtn.addEventListener('click', () => closeModal(modal));
+
+      sendBtn.addEventListener('click', async () => {
+        const message = content.querySelector('#sp-message').value;
+        if (!message.includes('{link}')) { showToast('Keep {link} in the message — it becomes the portal link.', 'error'); return; }
+
+        sendBtn.disabled = true;
+        sendBtn.textContent = 'Sending…';
+        try {
+          const { ok, data } = await portalApi({ action: 'send', customer_id: id, message });
+          if (!ok) {
+            showToast(data.error || 'Send failed', 'error');
+            sendBtn.disabled = false;
+            sendBtn.textContent = 'Send';
+            return;
+          }
+          const r = (data.results || {}).email;
+          if (r) showToast(r.status === 'sent' ? 'Portal link emailed' : `Email failed: ${r.error}`, r.status === 'sent' ? 'success' : 'error');
+          closeModal(modal);
+          await loadCustomers(); // refresh the status line
+        } catch (err) {
+          showToast('Send failed: ' + (err.message || err), 'error');
+          sendBtn.disabled = false;
+          sendBtn.textContent = 'Send';
+        }
+      });
+    };
+
+    window.revokePortal = async (id) => {
+      if (!(await confirm('Revoke this customer’s portal link? The current link will stop working immediately.', { danger: true, confirmText: 'Revoke' }))) return;
+      try {
+        const { ok, data } = await portalApi({ action: 'revoke', customer_id: id });
+        if (!ok) { showToast(data.error || 'Could not revoke link', 'error'); return; }
+        showToast('Portal link revoked', 'success');
+        await loadCustomers();
+      } catch (err) {
+        showToast('Could not revoke link: ' + (err.message || err), 'error');
       }
     };
 
