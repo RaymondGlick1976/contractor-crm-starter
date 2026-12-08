@@ -1138,6 +1138,36 @@
       gap: var(--space-sm);
       margin-bottom: var(--space-xl);
     }
+
+    /* Reminder shown just above the totals: finish selections before accepting */
+    .review-notice {
+      background: #fef3cd;
+      border: 2px solid #ffc107;
+      color: #5c4400;
+      padding: var(--space-md) var(--space-lg);
+      border-radius: var(--radius-md);
+      margin-bottom: var(--space-md);
+      display: flex;
+      align-items: flex-start;
+      gap: var(--space-sm);
+      font-weight: 700;
+      line-height: 1.45;
+    }
+    .review-notice svg { flex-shrink: 0; margin-top: 2px; }
+
+    .live-update-note {
+      display: flex;
+      align-items: center;
+      gap: var(--space-sm);
+      background: var(--color-bg-alt, #f3f4f6);
+      border: 1px solid var(--color-border-light, #e5e7eb);
+      color: var(--color-text-muted, #6b7280);
+      padding: var(--space-sm) var(--space-md);
+      border-radius: var(--radius-md);
+      margin-bottom: var(--space-md);
+      font-size: 0.875rem;
+    }
+    .live-update-note svg { flex-shrink: 0; }
   </style>
 </head>
 <body>
@@ -1307,6 +1337,23 @@
           </div>
         </div>
         
+        <!-- Reminder to finish selections before accepting (hidden once accepted / expired / declined) -->
+        <div id="accept-review-notice" class="no-print">
+          <div class="review-notice">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>
+              <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+            </svg>
+            <span>Before you accept: make sure you have selected your bundle (if bundles are offered), chosen any optional items you want, and reviewed every item above. Please don't click Accept until you have done this.</span>
+          </div>
+          <div class="live-update-note">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 11-2.12-9.36L23 10"/>
+            </svg>
+            <span>Your quote total updates live as you make your selections above.</span>
+          </div>
+        </div>
+
         <!-- Totals Section -->
         <div class="totals-section" id="totals-section">
           <div class="totals-row">
@@ -1600,6 +1647,7 @@
       if (quote.status === 'expired') {
         statusBanner.innerHTML = '<div class="quote-expired">This quote has expired. Please contact us for a new quote.</div>';
         $('#accept-section').style.display = 'none';
+        $('#accept-review-notice').style.display = 'none';
       } else if (quote.status === 'accepted' || quote.status === 'converted') {
         const totalPaid = payments.reduce((sum, p) => sum + parseFloat(p.amount || 0), 0);
         let statusHtml = `<div class="quote-accepted">✓ Quote accepted on ${formatDate(quote.accepted_at)}`;
@@ -1620,9 +1668,11 @@
         }
         statusBanner.innerHTML = statusHtml;
         $('#accept-section').style.display = 'none';
+        $('#accept-review-notice').style.display = 'none';
       } else if (quote.status === 'declined') {
         statusBanner.innerHTML = '<div class="quote-expired">This quote was declined.</div>';
         $('#accept-section').style.display = 'none';
+        $('#accept-review-notice').style.display = 'none';
       }
       
       // Header
