@@ -1155,6 +1155,14 @@
     }
     .review-notice svg { flex-shrink: 0; margin-top: 2px; }
 
+    .line-items-note {
+      padding: var(--space-lg);
+      text-align: center;
+      color: var(--color-text-muted, #6b7280);
+      font-size: 0.95rem;
+    }
+    .line-items-note strong { color: var(--color-text, #111827); }
+
     .live-update-note {
       display: flex;
       align-items: center;
@@ -1711,10 +1719,8 @@
           $('#package-warning').style.display = 'flex';
         }
         
-        // Also show line items if there are any additional items
-        if (lineItems && lineItems.length > 0) {
-          renderLineItems();
-        }
+        // Show any additional line items (or a note explaining the box is empty)
+        renderLineItems();
       } else {
         // Show regular line items
         renderLineItems();
@@ -2140,6 +2146,17 @@
       const container = $('#line-items-container');
       const scrollY = window.scrollY;
       clearElement(container);
+
+      // Bundle quotes: the bundle cards above hold the items, so explain an empty box
+      if ((!lineItems || lineItems.length === 0) && packages && packages.length > 0) {
+        const locked = ['accepted', 'converted'].includes(quote.status);
+        if (!selectedPackageId && !locked) {
+          container.innerHTML = '<div class="line-items-note no-print"><strong>Select a bundle above to see your total.</strong><br>Your quote updates live as you make your selections.</div>';
+        } else if (selectedPackageId) {
+          container.innerHTML = '<div class="line-items-note">Your selected bundle\'s items are listed above.<br>Your total below updates live as you make your selections.</div>';
+        }
+        return;
+      }
       
       // Sort: required items first, then optional
       const sortedItems = [...lineItems].sort((a, b) => {
@@ -2470,6 +2487,9 @@
       if (warning) {
         warning.style.display = selectedPackageId ? 'none' : 'flex';
       }
+      
+      // Refresh the Quote Details note (only matters when there are no extra line items)
+      if (!lineItems || lineItems.length === 0) renderLineItems();
       
       // Update totals
       updateTotals();
