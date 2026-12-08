@@ -545,6 +545,7 @@
           </div>
         </div>
         <div class="flex items-center gap-sm">
+          <button type="button" class="btn btn-secondary" id="customer-view-btn">👁️ Customer View</button>
           <button class="btn btn-secondary" id="save-draft-btn">Save Draft</button>
           <button class="btn btn-primary" id="send-quote-btn">Send to Customer</button>
         </div>
@@ -4640,6 +4641,115 @@
       }
     }
     
+    // ---- Customer View button + unsaved-changes prompts ----
+    let allowUnload = false;
+
+    // Three-way prompt: resolves 'save' | 'discard' | 'cancel'
+    function askSaveChoice({ title, message, saveLabel, discardLabel }) {
+      return new Promise((resolve) => {
+        let done = false;
+        const finish = (choice) => { if (!done) { done = true; resolve(choice); } };
+        const content = createElement('p', { textContent: message });
+        const footer = createElement('div', { className: 'btn-group' });
+        const cancelBtn = createElement('button', { type: 'button', className: 'btn btn-secondary', textContent: 'Cancel' });
+        const discardBtn = createElement('button', { type: 'button', className: 'btn btn-secondary', textContent: discardLabel });
+        const saveBtn = createElement('button', { type: 'button', className: 'btn btn-primary', textContent: saveLabel });
+        footer.appendChild(cancelBtn);
+        footer.appendChild(discardBtn);
+        footer.appendChild(saveBtn);
+        const modal = createModal({ title, content, footer, onClose: () => finish('cancel') });
+        cancelBtn.addEventListener('click', () => { finish('cancel'); closeModal(modal); });
+        discardBtn.addEventListener('click', () => { finish('discard'); closeModal(modal); });
+        saveBtn.addEventListener('click', () => { finish('save'); closeModal(modal); });
+      });
+    }
+
+    // Saves pending edits with the same silent save the autosave uses. Returns true when everything is saved.
+    async function saveChangesNow() {
+      if (autosaveTimer) clearTimeout(autosaveTimer);
+      while (isSaving) await new Promise(r => setTimeout(r, 150));
+      if (isDirty) await autosave();
+      while (isSaving) await new Promise(r => setTimeout(r, 150));
+      return !isDirty;
+    }
+
+    async function openCustomerView() {
+      let choice = 'discard';
+      if (isDirty) {
+        choice = await askSaveChoice({
+          title: 'Save your changes?',
+          message: 'You have unsaved changes. Customer View shows the saved version of this quote. Save before opening it?',
+          saveLabel: 'Save & View',
+          discardLabel: 'View Without Saving'
+        });
+        if (choice === 'cancel') return;
+      }
+      // Open the tab right away (inside the click) so pop-up blockers allow it
+      const win = window.open('about:blank', '_blank');
+      if (!win) { showToast('Please allow pop-ups to open Customer View', 'error'); return; }
+      try {
+        if (choice === 'save') {
+          const saved = await saveChangesNow();
+          if (!saved) {
+            win.close();
+            showToast('Could not save yet. Add a customer or title and try again.', 'error');
+            return;
+          }
+        }
+        if (!quoteId) {
+          win.close();
+          showToast('Save the quote first. Add a customer or title.', 'error');
+          return;
+        }
+        const supabase = await app.waitForSupabase();
+        const { data, error } = await supabase.from('quotes').select('access_token').eq('id', quoteId).single();
+        if (error) throw error;
+        let token = data && data.access_token;
+        if (!token) {
+          token = crypto.randomUUID();
+          const { error: tokenErr } = await supabase.from('quotes').update({ access_token: token }).eq('id', quoteId);
+          if (tokenErr) throw tokenErr;
+        }
+        win.location.href = `/portal/quote.html?token=${token}&admin=1`;
+      } catch (err) {
+        console.error('Customer view error:', err);
+        win.close();
+        showToast('Could not open Customer View: ' + err.message, 'error');
+      }
+    }
+    $('#customer-view-btn').addEventListener('click', openCustomerView);
+
+    // Leaving the page by a link (Back, sidebar...) with unsaved changes: offer to save first
+    document.addEventListener('click', async (e) => {
+      if (!isDirty || e.defaultPrevented) return;
+      const a = e.target.closest && e.target.closest('a[href]');
+      if (!a) return;
+      const href = a.getAttribute('href');
+      if (!href || href.startsWith('#') || href.toLowerCase().startsWith('javascript:')) return;
+      if (a.target === '_blank' || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const choice = await askSaveChoice({
+        title: 'Save your changes?',
+        message: 'You have unsaved changes to this quote. Save them before leaving?',
+        saveLabel: 'Save & Leave',
+        discardLabel: 'Leave Without Saving'
+      });
+      if (choice === 'cancel') return;
+      if (choice === 'save' && !(await saveChangesNow())) {
+        showToast('Could not save yet. Add a customer or title, or choose Leave Without Saving.', 'error');
+        return;
+      }
+      allowUnload = true;
+      window.location.href = a.href;
+    }, true);
+
+    // Closing the tab / browser Back with unsaved changes: the browser's own prompt
+    window.addEventListener('beforeunload', (e) => {
+      if (isDirty && !allowUnload) { e.preventDefault(); e.returnValue = ''; }
+    });
+
+
     function escapeHtml(str) {
       const div = document.createElement('div');
       div.textContent = str;
