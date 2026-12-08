@@ -88,14 +88,23 @@
               <div>
                 <div class="form-group">
                   <label class="form-label">Company Logo</label>
-                  <div style="background: var(--color-bg-soft); border: 2px dashed var(--color-border); border-radius: var(--radius-lg); padding: var(--space-xl); text-align: center;">
+                  <div id="logo-dropzone" style="background: var(--color-bg-soft); border: 2px dashed var(--color-border); border-radius: var(--radius-lg); padding: var(--space-xl); text-align: center; transition: border-color 0.15s, background 0.15s; cursor: pointer;">
                     <img id="logo-preview" src="/images/logo-placeholder.svg" alt="Logo" style="max-width: 200px; max-height: 80px; margin-bottom: var(--space-md);">
-                    <div class="form-group" style="margin-top: var(--space-md); text-align: left;">
+                    <div style="font-size: var(--text-sm); color: var(--color-text-soft); margin-bottom: var(--space-md);">Drag &amp; drop an image here, or choose a file.<br>PNG, JPEG, SVG or WebP, up to 2&nbsp;MB.</div>
+                    <input type="file" id="logo-file" accept="image/png,image/jpeg,image/svg+xml,image/webp" style="display: none;">
+                    <div style="display: flex; gap: var(--space-sm); justify-content: center; flex-wrap: wrap;">
+                      <button type="button" class="btn btn-secondary btn-sm" id="logo-choose-btn">Choose logo</button>
+                      <button type="button" class="btn btn-ghost btn-sm" id="logo-remove-btn" style="display: none;">Remove logo</button>
+                    </div>
+                  </div>
+                  <details style="margin-top: var(--space-md);">
+                    <summary style="cursor: pointer; font-size: var(--text-sm); color: var(--color-text-soft);">Or paste a URL</summary>
+                    <div class="form-group" style="margin-top: var(--space-sm);">
                       <label class="form-label">Logo URL</label>
                       <input type="url" id="logo-url" class="form-input" placeholder="https://example.com/logo.png">
                       <div class="form-help">URL to your logo image. Used on booking forms and scheduling pages.</div>
                     </div>
-                  </div>
+                  </details>
                 </div>
               </div>
               <div>
@@ -911,10 +920,95 @@
       if (url) {
         document.getElementById('logo-preview').src = url;
         document.getElementById('logo-preview').style.display = '';
+        document.getElementById('logo-remove-btn').style.display = '';
       } else {
         document.getElementById('logo-preview').src = '/images/logo-placeholder.svg';
+        document.getElementById('logo-remove-btn').style.display = 'none';
       }
     });
+
+    // Logo file upload (drag & drop + choose button)
+    const LOGO_ACCEPTED_TYPES = ['image/png', 'image/jpeg', 'image/svg+xml', 'image/webp'];
+    const LOGO_MAX_BYTES = 2 * 1024 * 1024;
+    const logoDropzone = document.getElementById('logo-dropzone');
+    const logoFileInput = document.getElementById('logo-file');
+
+    document.getElementById('logo-choose-btn').addEventListener('click', () => logoFileInput.click());
+    logoDropzone.addEventListener('click', (e) => {
+      // Let clicks on the buttons and the URL area behave normally
+      if (e.target.closest('button')) return;
+      logoFileInput.click();
+    });
+
+    logoFileInput.addEventListener('change', (e) => {
+      const file = (e.target.files || [])[0];
+      e.target.value = '';
+      if (file) uploadLogoFile(file);
+    });
+
+    ['dragenter', 'dragover'].forEach(evt => logoDropzone.addEventListener(evt, (e) => {
+      e.preventDefault();
+      logoDropzone.style.borderColor = 'var(--color-primary)';
+      logoDropzone.style.background = 'var(--color-bg-hover, var(--color-bg-soft))';
+    }));
+    ['dragleave', 'drop'].forEach(evt => logoDropzone.addEventListener(evt, (e) => {
+      e.preventDefault();
+      logoDropzone.style.borderColor = '';
+      logoDropzone.style.background = '';
+    }));
+    logoDropzone.addEventListener('drop', (e) => {
+      const file = (e.dataTransfer?.files || [])[0];
+      if (file) uploadLogoFile(file);
+    });
+
+    document.getElementById('logo-remove-btn').addEventListener('click', () => {
+      $('#logo-url').value = '';
+      document.getElementById('logo-preview').src = '/images/logo-placeholder.svg';
+      document.getElementById('logo-remove-btn').style.display = 'none';
+      showToast('Logo removed. Save to apply.', 'info');
+    });
+
+    async function uploadLogoFile(file) {
+      if (!LOGO_ACCEPTED_TYPES.includes(file.type)) {
+        showToast('Logo must be a PNG, JPEG, SVG or WebP image.', 'error');
+        return;
+      }
+      if (file.size > LOGO_MAX_BYTES) {
+        showToast('Logo is over 2 MB. Please choose a smaller file.', 'error');
+        return;
+      }
+
+      const previewEl = document.getElementById('logo-preview');
+      // Show the chosen image immediately via an object URL
+      const objectUrl = URL.createObjectURL(file);
+      const prevSrc = previewEl.src;
+      previewEl.src = objectUrl;
+      previewEl.style.display = '';
+
+      const chooseBtn = document.getElementById('logo-choose-btn');
+      chooseBtn.disabled = true;
+      chooseBtn.textContent = 'Uploading…';
+      try {
+        const supabase = await app.waitForSupabase();
+        const ext = (file.name.split('.').pop() || 'png').toLowerCase();
+        const path = orgStoragePath(`branding/logo-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`);
+        const { error: upErr } = await supabase.storage.from('Uploads').upload(path, file, { contentType: file.type, upsert: false });
+        if (upErr) { throw upErr; }
+        const { data: urlData } = supabase.storage.from('Uploads').getPublicUrl(path);
+        const publicUrl = urlData.publicUrl;
+        $('#logo-url').value = publicUrl;
+        previewEl.src = publicUrl;
+        document.getElementById('logo-remove-btn').style.display = '';
+        showToast('Logo uploaded. Save to apply.', 'success');
+      } catch (err) {
+        previewEl.src = prevSrc;
+        showToast(`Logo upload failed: ${err.message || err}`, 'error');
+      } finally {
+        URL.revokeObjectURL(objectUrl);
+        chooseBtn.disabled = false;
+        chooseBtn.textContent = 'Choose logo';
+      }
+    }
     
     // Brand color sync
     document.getElementById('brand-color').addEventListener('input', function(e) {
@@ -974,6 +1068,7 @@
           if (branding.logo_url) {
             $('#logo-url').value = branding.logo_url;
             $('#logo-preview').src = branding.logo_url;
+            $('#logo-remove-btn').style.display = '';
           }
         }
         

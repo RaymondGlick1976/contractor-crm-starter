@@ -1378,6 +1378,11 @@
       const params = new URLSearchParams(window.location.search);
       const openId = params.get('id');
       if (openId) viewInvoice(openId);
+      if (params.get('new') === '1') {
+        // Arrived from the dashboard "New Invoice" button; clear the flag so Back/refresh doesn't create another
+        history.replaceState(null, '', window.location.pathname);
+        createNewInvoice();
+      }
     });
   </script>
 </body>

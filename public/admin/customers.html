@@ -1463,7 +1463,13 @@
       await loadEmailTemplates();
       await loadCustomers();
     }
-    init();
+    init().then(() => {
+      // Arrived from the dashboard "New Customer" button
+      if (new URLSearchParams(window.location.search).get('new') === '1') {
+        history.replaceState(null, '', window.location.pathname);
+        showCustomerModal();
+      }
+    });
   </script>
 </body>
 </html>
