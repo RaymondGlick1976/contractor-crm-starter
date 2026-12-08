@@ -8,6 +8,14 @@
   <meta name="apple-mobile-web-app-title" content="YourCRM">
   <title>Settings | Admin | YourCRM</title>
   <link rel="stylesheet" href="/css/styles.css?v=39">
+  <style>
+    /* Settings tabs */
+    .settings-tabs { display: flex; gap: 4px; margin-bottom: var(--space-xl, 24px); border-bottom: 2px solid var(--color-border, #e5e7eb); overflow-x: auto; -webkit-overflow-scrolling: touch; position: sticky; top: 0; z-index: 5; background: var(--color-bg, #fff); }
+    .settings-tab { appearance: none; background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -2px; padding: 12px 18px; font: inherit; font-weight: 600; color: var(--color-text-muted, #6b7280); cursor: pointer; white-space: nowrap; }
+    .settings-tab:hover { color: var(--color-text, #111827); }
+    .settings-tab.active { color: var(--color-primary, #2563eb); border-bottom-color: var(--color-primary, #2563eb); }
+    .settings-tab-panel[hidden] { display: none; }
+  </style>
 </head>
 <body>
   <script>
@@ -78,6 +86,17 @@
       </header>
       
       <div class="app-content">
+        <div class="settings-tabs" role="tablist" aria-label="Settings sections">
+          <button type="button" class="settings-tab active" role="tab" data-tab="general" aria-selected="true">General</button>
+          <button type="button" class="settings-tab" role="tab" data-tab="quotes" aria-selected="false">Quotes &amp; Invoices</button>
+          <button type="button" class="settings-tab" role="tab" data-tab="pipeline" aria-selected="false">Pipeline &amp; Jobs</button>
+          <button type="button" class="settings-tab" role="tab" data-tab="scheduling" aria-selected="false">Scheduling</button>
+          <button type="button" class="settings-tab" role="tab" data-tab="team" aria-selected="false">Team</button>
+          <button type="button" class="settings-tab" role="tab" data-tab="notifications" aria-selected="false">Notifications &amp; Email</button>
+          <button type="button" class="settings-tab" role="tab" data-tab="integrations" aria-selected="false">Integrations</button>
+        </div>
+
+        <div class="settings-tab-panel" id="settings-panel-general" data-tab="general" role="tabpanel">
         <!-- Logo & Branding -->
         <div class="card mb-xl">
           <div class="card-header">
@@ -208,6 +227,43 @@
           </div>
         </div>
         
+        <!-- Startup Page -->
+        <div class="card mb-xl">
+          <div class="card-header">
+            <h3 class="card-title">Startup Page</h3>
+          </div>
+          <div class="card-body">
+            <p class="text-muted mb-lg">The page the CRM opens to when your team signs in. Team members without access to a page are sent to the Dashboard instead.</p>
+            <div class="form-group" style="max-width: 320px;">
+              <label class="form-label" for="startup-page-select">Open to</label>
+              <select id="startup-page-select" class="form-input">
+                <option value="today">Today</option>
+                <option value="team-chat">Team Chat</option>
+                <option value="dashboard">Dashboard</option>
+                <option value="pipeline">Deals Pipeline</option>
+              </select>
+            </div>
+            <button type="button" class="btn btn-primary mt-lg" onclick="saveStartupPage()">Save Startup Page</button>
+          </div>
+        </div>
+
+        <!-- Dashboard Preferences -->
+        <div class="card mb-xl">
+          <div class="card-header">
+            <h3 class="card-title">Dashboard Preferences</h3>
+          </div>
+          <div class="card-body">
+            <p class="text-muted mb-lg">Choose which pipeline stages appear in the Deals Pipeline widget on the dashboard.</p>
+            <div id="dashboard-stages-list">
+              <div class="text-muted">Loading stages...</div>
+            </div>
+            <button type="button" class="btn btn-primary mt-lg" onclick="saveDashboardPreferences()">Save Dashboard Preferences</button>
+          </div>
+        </div>
+
+        </div>
+
+        <div class="settings-tab-panel" id="settings-panel-quotes" data-tab="quotes" role="tabpanel" hidden>
         <!-- Quote Settings -->
         <div class="card mb-xl">
           <div class="card-header">
@@ -340,40 +396,44 @@
           </div>
         </div>
 
-        <!-- Startup Page -->
+        <!-- Terms and Conditions -->
         <div class="card mb-xl">
           <div class="card-header">
-            <h3 class="card-title">Startup Page</h3>
+            <h3 class="card-title">Terms and Conditions</h3>
           </div>
           <div class="card-body">
-            <p class="text-muted mb-lg">The page the CRM opens to when your team signs in. Team members without access to a page are sent to the Dashboard instead.</p>
-            <div class="form-group" style="max-width: 320px;">
-              <label class="form-label" for="startup-page-select">Open to</label>
-              <select id="startup-page-select" class="form-input">
-                <option value="today">Today</option>
-                <option value="team-chat">Team Chat</option>
-                <option value="dashboard">Dashboard</option>
-                <option value="pipeline">Deals Pipeline</option>
-              </select>
+            <p style="color: var(--color-text-light); margin-bottom: var(--space-lg);">
+              These terms will appear at the bottom of your quotes and invoices. You can customize them for each document type.
+            </p>
+            
+            <div class="form-group">
+              <label class="form-label">Quote Terms & Conditions</label>
+              <textarea id="quote-terms" class="form-input" rows="6" placeholder="Enter your quote terms and conditions...">• This quote is valid for 30 days from the date issued.
+• A 50% deposit is required to schedule your project.
+• Final payment is due upon completion of work.
+• Any changes to the scope of work may result in additional charges.
+• Customer is responsible for clearing work areas before project start.
+• We are fully licensed and insured.</textarea>
+              <div class="form-help">Displayed on all quotes sent to customers.</div>
             </div>
-            <button type="button" class="btn btn-primary mt-lg" onclick="saveStartupPage()">Save Startup Page</button>
+            
+            <div class="form-group" style="margin-top: var(--space-xl);">
+              <label class="form-label">Invoice Terms & Conditions</label>
+              <textarea id="invoice-terms" class="form-input" rows="6" placeholder="Enter your invoice terms and conditions...">• Payment is due within 30 days of invoice date unless otherwise specified.
+• We accept check, credit card, and bank transfer.
+• A late fee of 1.5% per month may be applied to overdue balances.
+• Please reference invoice number with your payment.
+• Questions? Just reply to this email.</textarea>
+              <div class="form-help">Displayed on all invoices sent to customers.</div>
+            </div>
+            
+            <button type="button" class="btn btn-primary" onclick="saveTerms()">Save Terms & Conditions</button>
           </div>
         </div>
-
-        <!-- Dashboard Preferences -->
-        <div class="card mb-xl">
-          <div class="card-header">
-            <h3 class="card-title">Dashboard Preferences</h3>
-          </div>
-          <div class="card-body">
-            <p class="text-muted mb-lg">Choose which pipeline stages appear in the Deals Pipeline widget on the dashboard.</p>
-            <div id="dashboard-stages-list">
-              <div class="text-muted">Loading stages...</div>
-            </div>
-            <button type="button" class="btn btn-primary mt-lg" onclick="saveDashboardPreferences()">Save Dashboard Preferences</button>
-          </div>
+        
         </div>
 
+        <div class="settings-tab-panel" id="settings-panel-pipeline" data-tab="pipeline" role="tabpanel" hidden>
         <!-- Lead Sources -->
         <div class="card mb-xl">
           <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
@@ -395,6 +455,72 @@
           </div>
         </div>
         
+        <!-- Scheduled Date Types (Job Event Types) -->
+        <div class="card mb-xl">
+          <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
+            <h3 class="card-title">Scheduled Date Types</h3>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="addEventType()">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+              </svg>
+              Add Type
+            </button>
+          </div>
+          <div class="card-body">
+            <p style="color: var(--color-text-light); margin-bottom: var(--space-lg);">
+              Manage date types for deals (e.g., "Shop Date", "Installation", "Delivery"). These appear in the Scheduled Dates dropdown when editing a deal.
+            </p>
+            <div id="event-types-list">
+              <div class="loading-spinner"></div>
+            </div>
+          </div>
+        </div>
+        
+        <!-- Deal Item Types -->
+        <div class="card mb-xl">
+          <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
+            <h3 class="card-title">Deal Item Types</h3>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="addDealItemType()">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+              </svg>
+              Add Item Type
+            </button>
+          </div>
+          <div class="card-body">
+            <p style="color: var(--color-text-light); margin-bottom: var(--space-lg);">
+              Define the types of items that can be added to deals (e.g., "Cabinet Doors", "Hardware", "Installation").
+            </p>
+            <div id="deal-item-types-list">
+              <div class="loading-spinner"></div>
+            </div>
+          </div>
+        </div>
+        
+        <!-- Finish Types -->
+        <div class="card mb-xl">
+          <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
+            <h3 class="card-title">Finish Types</h3>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="addFinishType()">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+              </svg>
+              Add Finish
+            </button>
+          </div>
+          <div class="card-body">
+            <p style="color: var(--color-text-light); margin-bottom: var(--space-lg);">
+              Define finish options that can be added to deals (e.g., "Natural Oak", "White Paint", "Walnut Stain").
+            </p>
+            <div id="finish-types-list">
+              <div class="loading-spinner"></div>
+            </div>
+          </div>
+        </div>
+        
+        </div>
+
+        <div class="settings-tab-panel" id="settings-panel-scheduling" data-tab="scheduling" role="tabpanel" hidden>
         <!-- Appointment Types -->
         <div class="card mb-xl">
           <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
@@ -518,69 +644,9 @@
           </div>
         </div>
 
-        <!-- Scheduled Date Types (Job Event Types) -->
-        <div class="card mb-xl">
-          <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
-            <h3 class="card-title">Scheduled Date Types</h3>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="addEventType()">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-              </svg>
-              Add Type
-            </button>
-          </div>
-          <div class="card-body">
-            <p style="color: var(--color-text-light); margin-bottom: var(--space-lg);">
-              Manage date types for deals (e.g., "Shop Date", "Installation", "Delivery"). These appear in the Scheduled Dates dropdown when editing a deal.
-            </p>
-            <div id="event-types-list">
-              <div class="loading-spinner"></div>
-            </div>
-          </div>
         </div>
-        
-        <!-- Deal Item Types -->
-        <div class="card mb-xl">
-          <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
-            <h3 class="card-title">Deal Item Types</h3>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="addDealItemType()">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-              </svg>
-              Add Item Type
-            </button>
-          </div>
-          <div class="card-body">
-            <p style="color: var(--color-text-light); margin-bottom: var(--space-lg);">
-              Define the types of items that can be added to deals (e.g., "Cabinet Doors", "Hardware", "Installation").
-            </p>
-            <div id="deal-item-types-list">
-              <div class="loading-spinner"></div>
-            </div>
-          </div>
-        </div>
-        
-        <!-- Finish Types -->
-        <div class="card mb-xl">
-          <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
-            <h3 class="card-title">Finish Types</h3>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="addFinishType()">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-              </svg>
-              Add Finish
-            </button>
-          </div>
-          <div class="card-body">
-            <p style="color: var(--color-text-light); margin-bottom: var(--space-lg);">
-              Define finish options that can be added to deals (e.g., "Natural Oak", "White Paint", "Walnut Stain").
-            </p>
-            <div id="finish-types-list">
-              <div class="loading-spinner"></div>
-            </div>
-          </div>
-        </div>
-        
+
+        <div class="settings-tab-panel" id="settings-panel-team" data-tab="team" role="tabpanel" hidden>
         <!-- User Management -->
         <div class="card mb-xl">
           <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
@@ -624,6 +690,9 @@
           </div>
         </div>
         
+        </div>
+
+        <div class="settings-tab-panel" id="settings-panel-notifications" data-tab="notifications" role="tabpanel" hidden>
         <!-- Notification Settings -->
         <div class="card mb-xl">
           <div class="card-header">
@@ -799,41 +868,6 @@
           }
         </style>
         
-        <!-- Terms and Conditions -->
-        <div class="card mb-xl">
-          <div class="card-header">
-            <h3 class="card-title">Terms and Conditions</h3>
-          </div>
-          <div class="card-body">
-            <p style="color: var(--color-text-light); margin-bottom: var(--space-lg);">
-              These terms will appear at the bottom of your quotes and invoices. You can customize them for each document type.
-            </p>
-            
-            <div class="form-group">
-              <label class="form-label">Quote Terms & Conditions</label>
-              <textarea id="quote-terms" class="form-input" rows="6" placeholder="Enter your quote terms and conditions...">• This quote is valid for 30 days from the date issued.
-• A 50% deposit is required to schedule your project.
-• Final payment is due upon completion of work.
-• Any changes to the scope of work may result in additional charges.
-• Customer is responsible for clearing work areas before project start.
-• We are fully licensed and insured.</textarea>
-              <div class="form-help">Displayed on all quotes sent to customers.</div>
-            </div>
-            
-            <div class="form-group" style="margin-top: var(--space-xl);">
-              <label class="form-label">Invoice Terms & Conditions</label>
-              <textarea id="invoice-terms" class="form-input" rows="6" placeholder="Enter your invoice terms and conditions...">• Payment is due within 30 days of invoice date unless otherwise specified.
-• We accept check, credit card, and bank transfer.
-• A late fee of 1.5% per month may be applied to overdue balances.
-• Please reference invoice number with your payment.
-• Questions? Just reply to this email.</textarea>
-              <div class="form-help">Displayed on all invoices sent to customers.</div>
-            </div>
-            
-            <button type="button" class="btn btn-primary" onclick="saveTerms()">Save Terms & Conditions</button>
-          </div>
-        </div>
-        
         <!-- Email Templates Link -->
         <div class="card mb-xl">
           <div class="card-header">
@@ -851,6 +885,9 @@
           </div>
         </div>
         
+        </div>
+
+        <div class="settings-tab-panel" id="settings-panel-integrations" data-tab="integrations" role="tabpanel" hidden>
         <!-- Online Payments (Stripe Connect) -->
         <div class="card mb-xl" id="payments">
           <div class="card-header"><h3 class="card-title">Online Payments</h3></div>
@@ -879,6 +916,7 @@
           <div class="card-body">
             <p class="text-muted" style="margin: 0;">Coming soon: QuickBooks Online sync and Google Photos job albums.</p>
           </div>
+        </div>
         </div>
         </div>
       </div>
@@ -4140,6 +4178,25 @@
     };
 
     if (canAccessSettings()) loadGcalStatus();
+  </script>
+  <script>
+    // Settings tabs: show one group of cards at a time; remember the tab in the URL hash
+    (function () {
+      const tabs = Array.from(document.querySelectorAll('.settings-tab'));
+      const panels = Array.from(document.querySelectorAll('.settings-tab-panel'));
+      function show(id) {
+        if (!panels.some(p => p.dataset.tab === id)) id = tabs[0] && tabs[0].dataset.tab;
+        tabs.forEach(t => { const on = t.dataset.tab === id; t.classList.toggle('active', on); t.setAttribute('aria-selected', on ? 'true' : 'false'); });
+        panels.forEach(p => { p.hidden = p.dataset.tab !== id; });
+        return id;
+      }
+      tabs.forEach(t => t.addEventListener('click', () => {
+        const id = show(t.dataset.tab);
+        try { history.replaceState(null, '', '#' + id); } catch (e) {}
+      }));
+      show((location.hash || '').replace('#', ''));
+      window.addEventListener('hashchange', () => show((location.hash || '').replace('#', '')));
+    })();
   </script>
 </body>
 </html>
