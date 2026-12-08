@@ -19,7 +19,7 @@ public/                  everything served to the browser
   js/email-blocks.js     email template block renderer (shared by admin UI and functions)
   css/styles.css         design system (CSS variables, components); auth.css for sign-in pages
 netlify/functions/*.js   one file per endpoint; utils.js has shared helpers
-netlify/functions-phase2 NOT deployed. Parked prototypes (QuickBooks, Google Photos, AI assist).
+netlify/functions-phase2 NOT deployed. Parked prototypes (QuickBooks, Google Photos).
 database/NN-*.sql        schema, functions/triggers, RLS, seeds — applied in numeric order; 00-ALL-IN-ONE.sql is generated
 scripts/                 rename.js, bundle-sql.js, check-setup.js, inject-env.js (runs at Netlify build)
 netlify.toml             build, redirects (/api/* → functions, /schedule/*), headers, cron schedules
