@@ -60,8 +60,8 @@
 
     function safeNext() {
       if (next && next.startsWith('/admin/') && !next.startsWith('/admin/login')) return next;
-      // Land on the Deals Pipeline; team members who can't see it go to the Dashboard
-      return getCurrentUser()?.permissions?.can_view_pipeline ? '/admin/pipeline.html' : '/admin/index.html';
+      // Land on the startup page chosen in Settings (Today by default)
+      return app.getStartupPath();
     }
 
     // Already signed in? Go straight in.

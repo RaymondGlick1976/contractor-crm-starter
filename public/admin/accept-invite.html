@@ -78,7 +78,7 @@
       const { error } = await supabase.rpc('accept_invitation', { p_token: token });
       if (error) { errEl.textContent = error.message; return; }
       await app.loadUserContext();
-      location.href = '/admin/index.html';
+      location.href = app.getStartupPath();
     }
 
     form.addEventListener('submit', async (e) => {

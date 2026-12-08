@@ -662,12 +662,44 @@ function throttle(func, limit) {
 // EXPORT FOR USE
 // =============================================
 
+// =============================================
+// STARTUP PAGE (where the CRM opens after sign-in; chosen in Settings)
+// =============================================
+const STARTUP_PAGES = {
+  'today': '/admin/today.html',
+  'team-chat': '/admin/team-chat.html',
+  'dashboard': '/admin/index.html',
+  'pipeline': '/admin/pipeline.html'
+};
+
+// Read the business's startup page setting into localStorage (default: Today)
+async function refreshStartupPage() {
+  try {
+    const supabase = await waitForSupabase();
+    const { data } = await supabase.from('settings').select('value').eq('key', 'startup_page').maybeSingle();
+    const page = data && data.value && data.value.page;
+    localStorage.setItem('startup_page', STARTUP_PAGES[page] ? page : 'today');
+  } catch (e) { /* keep the last known value */ }
+}
+
+function getStartupPath() {
+  const perms = getCurrentUser()?.permissions || {};
+  const page = STARTUP_PAGES[localStorage.getItem('startup_page')] ? localStorage.getItem('startup_page') : 'today';
+  // Today and the Deals Pipeline need pipeline access; people without it land on the Dashboard
+  if ((page === 'today' || page === 'pipeline') && !perms.can_view_pipeline) return '/admin/index.html';
+  return STARTUP_PAGES[page];
+}
+window.getStartupPath = getStartupPath;
+window.refreshStartupPage = refreshStartupPage;
+
 window.app = {
   CONFIG,
   loadUserContext,
   getAuthToken,
   orgStoragePath,
   waitForSupabase,
+  getStartupPath,
+  refreshStartupPage,
   apiCall,
   formatCurrency,
   formatCurrencyRange,
@@ -824,6 +856,7 @@ async function loadUserContext() {
     localStorage.removeItem('brand_logo_url');
   }
   localStorage.setItem('app_user', JSON.stringify(user));
+  await refreshStartupPage();
   return user;
 }
 

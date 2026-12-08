@@ -331,6 +331,26 @@
           </div>
         </div>
 
+        <!-- Startup Page -->
+        <div class="card mb-xl">
+          <div class="card-header">
+            <h3 class="card-title">Startup Page</h3>
+          </div>
+          <div class="card-body">
+            <p class="text-muted mb-lg">The page the CRM opens to when your team signs in. Team members without access to a page are sent to the Dashboard instead.</p>
+            <div class="form-group" style="max-width: 320px;">
+              <label class="form-label" for="startup-page-select">Open to</label>
+              <select id="startup-page-select" class="form-input">
+                <option value="today">Today</option>
+                <option value="team-chat">Team Chat</option>
+                <option value="dashboard">Dashboard</option>
+                <option value="pipeline">Deals Pipeline</option>
+              </select>
+            </div>
+            <button type="button" class="btn btn-primary mt-lg" onclick="saveStartupPage()">Save Startup Page</button>
+          </div>
+        </div>
+
         <!-- Dashboard Preferences -->
         <div class="card mb-xl">
           <div class="card-header">
@@ -1046,6 +1066,24 @@
         console.error('Load dashboard stages error:', err);
       }
     }
+
+    // Startup page: where the CRM opens after sign-in (Today by default)
+    async function loadStartupPageSetting() {
+      try {
+        const supabase = await app.waitForSupabase();
+        const { data } = await supabase.from('settings').select('value').eq('key', 'startup_page').maybeSingle();
+        const sel = $('#startup-page-select');
+        const page = data && data.value && data.value.page;
+        if (sel) sel.value = ['today', 'team-chat', 'dashboard', 'pipeline'].includes(page) ? page : 'today';
+      } catch (e) { console.error('Startup page load error:', e); }
+    }
+
+    async function saveStartupPage() {
+      const page = $('#startup-page-select').value;
+      await saveSetting('startup_page', { page });
+      localStorage.setItem('startup_page', page);
+    }
+    document.addEventListener('DOMContentLoaded', loadStartupPageSetting);
 
     async function saveDashboardPreferences() {
       const checkboxes = document.querySelectorAll('.dashboard-stage-toggle');
