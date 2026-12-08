@@ -223,7 +223,7 @@
           <td><span class="badge badge-${invoice.status}">${invoice.status}</span> ${qbIcon}</td>
           <td>${invoice.due_date ? formatDate(invoice.due_date) : '—'}</td>
           <td class="table-actions">
-            <button class="btn btn-ghost btn-sm" onclick="viewInvoice('${invoice.id}')">View</button>
+            <button class="btn btn-ghost btn-sm" onclick="viewCustomerInvoice('${invoice.id}')">View</button>
             ${canSend ? `<a class="btn btn-ghost btn-sm" href="/admin/invoice-editor.html?id=${invoice.id}">Edit</a>` : ''}
             <button class="btn btn-ghost btn-sm" onclick="printInvoiceById('${invoice.id}')" title="Print">🖨️</button>
             ${canSend && invoice.status !== 'cancelled' ? `<button class="btn btn-ghost btn-sm" onclick="textInvoiceLink('${invoice.id}')" title="Text or copy customer link">💬</button>` : ''}
@@ -398,6 +398,25 @@
       const { error } = await supabase.from('invoice_line_items').insert(rows);
       if (error) throw error;
     }
+
+    // "View" opens the customer view directly (generating the link first if the invoice has none)
+    window.viewCustomerInvoice = async (id) => {
+      try {
+        const inv = invoices.find(i => i.id === id);
+        let token = inv && inv.access_token;
+        if (!token) {
+          const supabase = await app.waitForSupabase();
+          token = Array.from(crypto.getRandomValues(new Uint8Array(32))).map(b => b.toString(16).padStart(2, '0')).join('');
+          const { error } = await supabase.from('invoices').update({ access_token: token }).eq('id', id);
+          if (error) throw error;
+          if (inv) inv.access_token = token;
+        }
+        window.location.href = `/portal/invoice.html?token=${token}`;
+      } catch (err) {
+        console.error('Customer view error:', err);
+        showToast('Failed to open customer view', 'error');
+      }
+    };
 
     window.viewInvoice = async (id) => {
       // Fetch fresh invoice data from DB to avoid stale cached totals
