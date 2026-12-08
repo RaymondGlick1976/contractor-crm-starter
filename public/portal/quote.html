@@ -2151,9 +2151,9 @@
       if ((!lineItems || lineItems.length === 0) && packages && packages.length > 0) {
         const locked = ['accepted', 'converted'].includes(quote.status);
         if (!selectedPackageId && !locked) {
-          container.innerHTML = '<div class="line-items-note"><strong>Select a bundle above to see your total.</strong><br>Your quote updates live as you make your selections.</div>';
+          container.innerHTML = '<div class="line-items-note"><strong>Select the bundle you want above to see your total.</strong><br>Your total updates live as you choose your bundle and any optional items.</div>';
         } else if (selectedPackageId) {
-          container.innerHTML = '<div class="line-items-note">Your selected bundle\'s items are listed above.<br>Your total below updates live as you make your selections.</div>';
+          container.innerHTML = '<div class="line-items-note"><strong>Select the bundle you want above.</strong><br>Your total below updates live as you choose your bundle and any optional items.</div>';
         }
         return;
       }
