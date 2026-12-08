@@ -241,7 +241,6 @@
               ? `<a href="/portal/quote.html?token=${quote.access_token}&admin=1" class="btn btn-ghost btn-sm">View</a>`
               : `<button class="btn btn-ghost btn-sm" onclick="viewCustomerQuote('${quote.id}')">View</button>`}
             <a href="/admin/quote-builder.html?id=${quote.id}" class="btn btn-ghost btn-sm">Edit</a>
-            ${quote.access_token ? `<a href="/portal/quote.html?token=${quote.access_token}&admin=1" target="_blank" class="btn btn-ghost btn-sm" title="View as customer">👁️</a>` : `<button class="btn btn-ghost btn-sm" onclick="generateToken('${quote.id}')" title="Generate customer link">🔗</button>`}
             <button class="btn btn-ghost btn-sm" onclick="textQuoteLink('${quote.id}')" title="Text or copy customer link">💬</button>
             <button class="btn btn-ghost btn-sm" onclick="duplicateQuote('${quote.id}')">Duplicate</button>
             ${hasPermission('can_accept_quotes') && ['draft', 'sent', 'viewed'].includes(quote.status) ? `<button class="btn btn-ghost btn-sm" onclick="markAccepted('${quote.id}')">✓ Accept</button>` : ''}
@@ -670,29 +669,6 @@
       }
     };
 
-    window.generateToken = async (quoteId) => {
-      try {
-        const supabase = await app.waitForSupabase();
-        const token = crypto.randomUUID();
-        
-        const { error } = await supabase
-          .from('quotes')
-          .update({ access_token: token })
-          .eq('id', quoteId);
-        
-        if (error) throw error;
-        
-        // Open the customer view
-        window.open(`/portal/quote.html?token=${token}&admin=1`, '_blank');
-        
-        // Refresh the list
-        loadQuotes();
-        showToast('Customer link generated', 'success');
-      } catch (err) {
-        showToast('Failed to generate link: ' + err.message, 'error');
-      }
-    };
-    
     window.syncEstimateToQB = async (quoteId, btn) => {
       const originalText = btn.textContent;
       btn.textContent = '⏳';
