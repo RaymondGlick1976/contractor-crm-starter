@@ -1869,7 +1869,7 @@
     }
     
     async function deleteDeal() {
-      const id = $('#deal-id').value; if (!id || !confirm('Delete this deal?')) return;
+      const id = $('#deal-id').value; if (!id || !await confirm('Delete this deal?')) return;
       try { const supabase = await app.waitForSupabase(); await supabase.from('jobs').delete().eq('id', id); closeDealModal(); await loadData(); renderPipeline(); showToast('Deal deleted', 'success'); }
       catch (err) { showToast('Failed to delete', 'error'); }
     }
@@ -2166,7 +2166,7 @@
     });
 
     window.deleteDealPhoto = async (fileId, jobId) => {
-      if (!confirm('Delete this file?')) return;
+      if (!await confirm('Delete this file?')) return;
       try {
         const supabase = await app.waitForSupabase();
         const { data: file } = await supabase.from('customer_uploads').select('file_url').eq('id', fileId).single();
@@ -2205,7 +2205,7 @@
 
     window.shareAllToGooglePhotos = async () => {
       if (!currentDealPhotos.length) return;
-      if (!confirm(`Share ${currentDealPhotos.length} photo(s) to Google Photos?`)) return;
+      if (!await confirm(`Share ${currentDealPhotos.length} photo(s) to Google Photos?`)) return;
       const dealName = currentDeal?.name || $('#deal-name').value || 'Deal Photos';
       let shared = 0;
       for (const p of currentDealPhotos) {
@@ -2453,7 +2453,7 @@
     }
     
     async function deleteAppt() {
-      const id = $('#appt-id').value; if (!id || !confirm('Delete this appointment?')) return;
+      const id = $('#appt-id').value; if (!id || !await confirm('Delete this appointment?')) return;
       try {
         const supabase = await app.waitForSupabase();
         // Fetch gcal_event_id before deleting
@@ -2687,9 +2687,9 @@
       const stage = stages.find(s => s.id === id);
       const dealsInStage = deals.filter(d => d.stage_id === stage?.stage_id).length;
       if (dealsInStage > 0) {
-        if (!confirm(`This stage has ${dealsInStage} deal(s). Delete anyway? The deals will need to be moved to another stage.`)) return;
+        if (!await confirm(`This stage has ${dealsInStage} deal(s). Delete anyway? The deals will need to be moved to another stage.`)) return;
       } else {
-        if (!confirm('Delete this stage?')) return;
+        if (!await confirm('Delete this stage?')) return;
       }
       try { const supabase = await app.waitForSupabase(); await supabase.from('job_stages').delete().eq('id', id); await loadData(); renderStageList(); renderPipeline(); showToast('Stage deleted', 'success'); } catch (err) { showToast('Failed to delete', 'error'); } 
     }

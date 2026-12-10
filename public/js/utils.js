@@ -408,6 +408,8 @@ function closeModal(overlay) {
 }
 
 // Confirm dialog
+// IMPORTANT: this returns a Promise. Always call it as `await confirm(...)` inside an async
+// function; a bare `if (confirm(...))` is always true because a Promise is truthy.
 function confirm(message, options = {}) {
   return new Promise((resolve) => {
     const { title = 'Confirm', confirmText = 'Confirm', cancelText = 'Cancel', danger = false } = options;
@@ -423,10 +425,13 @@ function confirm(message, options = {}) {
     
     const footer = createElement('div', { className: 'btn-group' }, [cancelBtn, confirmBtn]);
     
+    // Closing the box any other way (X button, clicking outside it) counts as Cancel,
+    // so the caller's `await confirm(...)` always settles and nothing runs by accident.
     const modal = createModal({
       title,
       content: createElement('p', { textContent: message }),
-      footer
+      footer,
+      onClose: () => resolve(false)
     });
     
     cancelBtn.addEventListener('click', () => { closeModal(modal); resolve(false); });

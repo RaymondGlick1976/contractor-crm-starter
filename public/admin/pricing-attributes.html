@@ -30,6 +30,33 @@
       justify-content: space-between;
     }
     .attribute-title { font-weight: 600; color: var(--color-text); }
+    .attribute-toggle {
+      display: flex;
+      align-items: center;
+      gap: var(--space-sm);
+      flex: 1;
+      min-width: 0;
+      cursor: pointer;
+      user-select: none;
+    }
+    .attribute-toggle:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: var(--radius-sm); }
+    .attribute-chevron { flex-shrink: 0; color: var(--color-text-muted); transition: transform 0.15s ease; }
+    .attribute-card:not(.open) .attribute-chevron { transform: rotate(-90deg); }
+    .attribute-card:not(.open) .options-list { display: none; }
+    .attribute-card:not(.open) .attribute-header { border-bottom: none; }
+    .variables-btn { white-space: nowrap; }
+    .attribute-search { position: relative; max-width: 520px; margin-bottom: var(--space-sm); }
+    .attribute-search > svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--color-text-muted); pointer-events: none; }
+    .attribute-search .form-input { padding-left: 38px; padding-right: 36px; width: 100%; }
+    .attribute-search-clear {
+      position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+      border: none; background: transparent; cursor: pointer; padding: 4px 8px;
+      font-size: 1.25rem; line-height: 1; color: var(--color-text-muted); border-radius: var(--radius-sm);
+    }
+    .attribute-search-clear:hover { color: var(--color-text); background: var(--color-bg-soft); }
+    .search-status { min-height: 1.25rem; margin-bottom: var(--space-md); font-size: 0.875rem; color: var(--color-text-muted); }
+    .no-results { grid-column: 1 / -1; text-align: center; padding: var(--space-xl) var(--space-md); color: var(--color-text-muted); }
+    mark.search-hit { background: #fde68a; color: inherit; border-radius: 2px; padding: 0 1px; }
     .attribute-description { font-size: 0.875rem; color: var(--color-text-muted); margin-top: 2px; }
     .attribute-actions { display: flex; gap: var(--space-xs); }
     .options-list { padding: var(--space-md) var(--space-lg); }
@@ -156,9 +183,16 @@
       </header>
       
       <div class="app-content">
+        <div class="attribute-search">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="text" id="attribute-search" class="form-input" placeholder="Search attributes and variables…" autocomplete="off" aria-label="Search attributes and variables">
+          <button type="button" id="attribute-search-clear" class="attribute-search-clear" title="Clear search" aria-label="Clear search" style="display: none;">&times;</button>
+        </div>
+        <div id="search-status" class="search-status" aria-live="polite"></div>
+
         <p class="text-muted mb-lg">
-          Create pricing attributes with options (like Material Type → Cherry, Maple, Oak). 
-          Each option can have a price per unit type (sq. ft., lin. ft., each, or percentage).
+          Create pricing attributes with variables (like Material Type → Cherry, Maple, Oak). 
+          Each variable can have a price per unit type (sq. ft., lin. ft., each, or percentage).
         </p>
         
         <div id="attributes-container" class="attributes-grid">
@@ -170,7 +204,7 @@
             <line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>
           </svg>
           <h3>No Pricing Attributes Yet</h3>
-          <p>Create attributes like "Material Type" with pricing options like Cherry, Maple, Oak.</p>
+          <p>Create attributes like "Material Type" with pricing variables like Cherry, Maple, Oak.</p>
           <button class="btn btn-primary mt-md" id="empty-state-btn">Create Your First Attribute</button>
         </div>
       </div>
@@ -180,6 +214,9 @@
   <script src="/js/utils.js"></script>
   <script>
     let attributes = [];
+    let expandedAttrs = new Set();   // attribute ids whose card is open (cards start collapsed)
+    let searchQuery = '';            // trimmed + lowercased; '' means no search
+    let searchClosed = new Set();    // while searching: matching cards the user closed by hand
     let catalogUsage = [];
     let pricingTypes = [];
     
@@ -205,6 +242,11 @@
         $('#new-attribute-btn').addEventListener('click', () => showAttributeModal());
         $('#empty-state-btn').addEventListener('click', () => showAttributeModal());
         $('#price-types-btn').addEventListener('click', () => showPriceTypesModal());
+
+        const searchInput = $('#attribute-search');
+        searchInput.addEventListener('input', () => setSearch(searchInput.value));
+        searchInput.addEventListener('keydown', (e) => { if (e.key === 'Escape') clearSearch(); });
+        $('#attribute-search-clear').addEventListener('click', () => { clearSearch(); searchInput.focus(); });
       } catch (err) {
         console.error('Init error:', err);
         showToast('Failed to initialize', 'error');
@@ -232,7 +274,7 @@
       
       function renderPriceTypes() {
         content.innerHTML = `
-          <p class="text-muted mb-md">Manage the unit types available for pricing options.</p>
+          <p class="text-muted mb-md">Manage the unit types available for pricing variables.</p>
           <div class="price-types-list" style="margin-bottom: var(--space-lg);">
             ${pricingTypes.map((pt, idx) => `
               <div style="display: flex; align-items: center; justify-content: space-between; padding: var(--space-sm) var(--space-md); background: var(--color-bg); border-radius: var(--radius-md); margin-bottom: var(--space-sm);">
@@ -311,7 +353,7 @@
       }
       
       async function deletePriceType(id) {
-        if (!confirm('Delete this price type?')) return;
+        if (!await confirm('Delete this price type?')) return;
         
         try {
           const supabase = await app.waitForSupabase();
@@ -380,6 +422,55 @@
       return `$${price.toFixed(2)} ${getPricingTypeLabel(type)}`;
     }
     
+    // Escape text for HTML and wrap every match of the current search in <mark>
+    function highlight(text) {
+      const t = String(text ?? '');
+      if (!searchQuery) return escapeHtml(t);
+      const lower = t.toLowerCase();
+      let out = '', pos = 0, i;
+      while ((i = lower.indexOf(searchQuery, pos)) !== -1) {
+        out += escapeHtml(t.slice(pos, i)) + '<mark class="search-hit">' + escapeHtml(t.slice(i, i + searchQuery.length)) + '</mark>';
+        pos = i + searchQuery.length;
+      }
+      return out + escapeHtml(t.slice(pos));
+    }
+
+    // Which attributes (and which of their variables) to show for the current search.
+    // No search -> everything. Search -> only attributes whose name matches (all of their
+    // variables are shown) or that have matching variables (only those rows are shown).
+    function getVisibleAttributes() {
+      if (!searchQuery) return attributes.map(attr => ({ attr, rows: attr.options }));
+      const visible = [];
+      attributes.forEach(attr => {
+        const nameMatches = (attr.name || '').toLowerCase().includes(searchQuery);
+        const matchingRows = attr.options.filter(o => (o.name || '').toLowerCase().includes(searchQuery));
+        if (nameMatches) visible.push({ attr, rows: attr.options });
+        else if (matchingRows.length > 0) visible.push({ attr, rows: matchingRows });
+      });
+      return visible;
+    }
+
+    function updateSearchUi(visible) {
+      const status = $('#search-status');
+      $('#attribute-search-clear').style.display = searchQuery ? 'block' : 'none';
+      if (!searchQuery) { status.textContent = ''; return; }
+      const rowCount = visible.reduce((n, v) => n + v.rows.length, 0);
+      status.textContent = visible.length === 0
+        ? ''
+        : `${visible.length} of ${attributes.length} attributes match (${rowCount} variable${rowCount === 1 ? '' : 's'} shown)`;
+    }
+
+    function setSearch(value) {
+      searchQuery = (value || '').trim().toLowerCase();
+      searchClosed.clear();
+      renderAttributes();
+    }
+
+    function clearSearch() {
+      $('#attribute-search').value = '';
+      setSearch('');
+    }
+
     function renderAttributes() {
       const container = $('#attributes-container');
       const emptyState = $('#empty-state');
@@ -391,23 +482,37 @@
       }
       
       emptyState.style.display = 'none';
+
+      const visible = getVisibleAttributes();
+      updateSearchUi(visible);
+      if (visible.length === 0) {
+        container.innerHTML = `<div class="no-results">No attributes or variables match “${escapeHtml($('#attribute-search').value.trim())}”.</div>`;
+        return;
+      }
       
-      container.innerHTML = attributes.map(attr => {
+      container.innerHTML = visible.map(({ attr, rows }) => {
         const usageCount = getUsageCount(attr.id);
+        // While searching, matching cards open on their own; otherwise use the cards the user opened
+        const open = searchQuery ? !searchClosed.has(attr.id) : expandedAttrs.has(attr.id);
+        const partial = rows.length !== attr.options.length;   // search is hiding some of this card's variables
+        const variableCount = attr.options.length;
+        const countLabel = partial
+          ? `${rows.length} of ${variableCount} Variables`
+          : `${variableCount} ${variableCount === 1 ? 'Variable' : 'Variables'}`;
         
-        const optionsHtml = attr.options.length > 0 
-          ? attr.options.map((opt, idx) => `
+        const optionsHtml = rows.length > 0 
+          ? rows.map((opt) => { const idx = attr.options.indexOf(opt); return `
               <div class="option-item">
                 <div class="option-info">
-                  <span class="option-name ${opt.is_default ? 'is-default' : ''}">${escapeHtml(opt.name)}</span>
+                  <span class="option-name ${opt.is_default ? 'is-default' : ''}">${highlight(opt.name)}</span>
                   ${opt.description ? `<span class="option-description">${escapeHtml(opt.description)}</span>` : ''}
                   <span class="pricing-type-badge">${formatPrice(opt)}</span>
                 </div>
                 <div class="option-actions">
-                  <button class="btn btn-ghost btn-sm" onclick="moveOption('${attr.id}', '${opt.id}', -1)" title="Move up" ${idx === 0 ? 'disabled' : ''}>
+                  <button class="btn btn-ghost btn-sm" onclick="moveOption('${attr.id}', '${opt.id}', -1)" title="${partial ? 'Clear the search to reorder' : 'Move up'}" ${partial || idx === 0 ? 'disabled' : ''}>
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="18 15 12 9 6 15"/></svg>
                   </button>
-                  <button class="btn btn-ghost btn-sm" onclick="moveOption('${attr.id}', '${opt.id}', 1)" title="Move down" ${idx === attr.options.length - 1 ? 'disabled' : ''}>
+                  <button class="btn btn-ghost btn-sm" onclick="moveOption('${attr.id}', '${opt.id}', 1)" title="${partial ? 'Clear the search to reorder' : 'Move down'}" ${partial || idx === attr.options.length - 1 ? 'disabled' : ''}>
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
                   </button>
                   <button class="btn btn-ghost btn-sm" onclick="copyOption('${attr.id}', '${opt.id}', false)" title="Copy">
@@ -424,18 +529,24 @@
                   </button>
                 </div>
               </div>
-            `).join('')
-          : '<div class="no-options">No options yet. Add options below.</div>';
+            `; }).join('')
+          : '<div class="no-options">No variables yet. Add variables below.</div>';
         
         return `
-          <div class="attribute-card ${attr.is_active ? '' : 'inactive'}">
+          <div class="attribute-card ${attr.is_active ? '' : 'inactive'} ${open ? 'open' : ''}">
             <div class="attribute-header">
-              <div>
-                <div class="attribute-title">${escapeHtml(attr.name)}</div>
-                ${attr.description ? `<div class="attribute-description">${escapeHtml(attr.description)}</div>` : ''}
-                ${usageCount > 0 ? `<div class="attribute-description">Used in ${usageCount} catalog item(s)</div>` : ''}
+              <div class="attribute-toggle" role="button" tabindex="0" aria-expanded="${open}"
+                   onclick="toggleAttributeCard('${attr.id}')"
+                   onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleAttributeCard('${attr.id}'); }">
+                <svg class="attribute-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+                <div>
+                  <div class="attribute-title">${highlight(attr.name)}<span class="pricing-type-badge">${countLabel}</span></div>
+                  ${attr.description ? `<div class="attribute-description">${escapeHtml(attr.description)}</div>` : ''}
+                  ${usageCount > 0 ? `<div class="attribute-description">Used in ${usageCount} catalog item(s)</div>` : ''}
+                </div>
               </div>
               <div class="attribute-actions">
+                <button class="btn btn-secondary btn-sm variables-btn" onclick="openCardAndAddVariable('${attr.id}')" title="Open this attribute and add a variable">Variables</button>
                 <button class="btn btn-ghost btn-sm" onclick="openWorksheet('${attr.id}')" title="Print Worksheet">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
                 </button>
@@ -453,13 +564,32 @@
             <div class="options-list">
               ${optionsHtml}
               ${clipboardOption ? `<button class="add-option-btn" onclick="pasteOption('${attr.id}')">Paste "${escapeHtml(clipboardOption.name)}"${clipboardOption.move ? ' (move)' : ''}</button>` : ''}
-              <button class="add-option-btn" onclick="showOptionModal('${attr.id}')">+ Add Option</button>
+              <button class="add-option-btn" onclick="showOptionModal('${attr.id}')">+ Add Variable</button>
             </div>
           </div>
         `;
       }).join('');
     }
     
+    // Open/close an attribute card. (Named toggleAttributeCard, not toggleAttribute: that is a
+    // built-in method on every HTML element and would hijack an inline onclick.)
+    function toggleAttributeCard(attributeId) {
+      // While searching, matching cards are open automatically; a click closes/reopens that card
+      // without touching the cards you opened yourself, so clearing the search restores them.
+      const set = searchQuery ? searchClosed : expandedAttrs;
+      const wasOpen = searchQuery ? !searchClosed.has(attributeId) : expandedAttrs.has(attributeId);
+      if (searchQuery ? wasOpen : !wasOpen) set.add(attributeId); else set.delete(attributeId);
+      renderAttributes();
+    }
+
+    // "Variables" button: open the card and the Add Variable window together
+    function openCardAndAddVariable(attributeId) {
+      expandedAttrs.add(attributeId);
+      searchClosed.delete(attributeId);
+      renderAttributes();
+      showOptionModal(attributeId);
+    }
+
     let optionMoveBusy = false;
     let clipboardOption = null; // { name, unit_price, pricing_type, cost, markup_percentage, move, sourceId }
     let pasteBusy = false;
@@ -512,7 +642,7 @@
         await loadAttributes();
       } catch (err) {
         console.error('Error pasting option:', err);
-        showToast('Failed to paste option: ' + err.message, 'error');
+        showToast('Failed to paste variable: ' + err.message, 'error');
         await loadAttributes();
       } finally {
         pasteBusy = false;
@@ -547,7 +677,7 @@
         if (failed) throw failed.error;
       } catch (err) {
         console.error('Error moving option:', err);
-        showToast('Failed to move option: ' + err.message, 'error');
+        showToast('Failed to move variable: ' + err.message, 'error');
         await loadAttributes();
       } finally {
         optionMoveBusy = false;
@@ -585,7 +715,7 @@
               <span class="input-prefix">%</span>
               <input type="number" class="form-input" id="attr-default-markup" value="${attr?.default_markup_percentage ?? ''}" step="0.01" min="0" placeholder="e.g., 40">
             </div>
-            <small class="text-muted">Applied as the default markup when adding new options</small>
+            <small class="text-muted">Applied as the default markup when adding new variables</small>
           </div>
         </form>
       `;
@@ -641,13 +771,13 @@
           const modalFooter = modal.querySelector('.modal-footer');
           modalBody.innerHTML = `
             <div style="text-align: center; padding: var(--space-md) 0;">
-              <p style="font-weight: 500; margin-bottom: var(--space-md);">Apply new markup to all options?</p>
+              <p style="font-weight: 500; margin-bottom: var(--space-md);">Apply new markup to all variables?</p>
               <div style="display: flex; gap: var(--space-sm); justify-content: center; flex-wrap: wrap;">
-                <button type="button" class="btn btn-primary" id="markup-apply-all">All Options</button>
+                <button type="button" class="btn btn-primary" id="markup-apply-all">All Variables</button>
                 <button type="button" class="btn btn-secondary" id="markup-apply-unset">Unset Only</button>
                 <button type="button" class="btn btn-secondary" id="markup-apply-skip">Skip</button>
               </div>
-              <p class="text-muted" style="font-size: 0.85em; margin-top: var(--space-sm);">Options without a cost will not be changed.</p>
+              <p class="text-muted" style="font-size: 0.85em; margin-top: var(--space-sm);">Variables without a cost will not be changed.</p>
             </div>
           `;
           if (modalFooter) modalFooter.style.display = 'none';
@@ -663,7 +793,7 @@
                   .eq('id', opt.id);
               }
               if (toUpdate.length > 0) {
-                showToast(`Updated ${toUpdate.length} option${toUpdate.length === 1 ? '' : 's'}`, 'success');
+                showToast(`Updated ${toUpdate.length} variable${toUpdate.length === 1 ? '' : 's'}`, 'success');
               }
             }
             closeModal(modal);
@@ -688,9 +818,9 @@
       const usageCount = getUsageCount(attributeId);
       const message = usageCount > 0 
         ? `This attribute is used in ${usageCount} catalog item(s). Deleting it will remove it from those items. Continue?`
-        : 'Delete this attribute and all its options?';
+        : 'Delete this attribute and all its variables?';
       
-      if (!confirm(message)) return;
+      if (!await confirm(message)) return;
       
       try {
         const supabase = await app.waitForSupabase();
@@ -777,7 +907,7 @@
       content.innerHTML = `
         <form id="option-form">
           <div class="form-group">
-            <label class="form-label">Option Name *</label>
+            <label class="form-label">Variable Name *</label>
             <input type="text" class="form-input" id="opt-name" value="${opt?.name || ''}" placeholder="e.g., Cherry, Maple, Oak" required>
           </div>
           <div class="form-group">
@@ -818,20 +948,20 @@
           <div class="form-group">
             <label class="form-check">
               <input type="checkbox" id="opt-default" ${opt?.is_default ? 'checked' : ''}>
-              <span>Set as default option</span>
+              <span>Set as default variable</span>
             </label>
-            <small class="text-muted">The default option will be pre-selected when adding to quotes</small>
+            <small class="text-muted">The default variable will be pre-selected when adding to quotes</small>
           </div>
         </form>
       `;
 
       const footer = createElement('div', { className: 'btn-group' });
       const cancelBtn = createElement('button', { type: 'button', className: 'btn btn-secondary', textContent: 'Cancel' });
-      const saveBtn = createElement('button', { type: 'button', className: 'btn btn-primary', textContent: isEdit ? 'Save Option' : 'Add Option' });
+      const saveBtn = createElement('button', { type: 'button', className: 'btn btn-primary', textContent: isEdit ? 'Save Variable' : 'Add Variable' });
       footer.appendChild(cancelBtn);
       footer.appendChild(saveBtn);
 
-      const modal = createModal({ title: isEdit ? 'Edit Option' : `Add Option to "${attr.name}"`, content, footer });
+      const modal = createModal({ title: isEdit ? 'Edit Variable' : `Add Variable to "${attr.name}"`, content, footer });
 
       // Auto-calculate price when cost or markup changes
       const costInput = $('#opt-cost');
@@ -861,7 +991,7 @@
       const isDefault = $('#opt-default').checked;
       
       if (!name) {
-        showToast('Option name is required', 'error');
+        showToast('Variable name is required', 'error');
         return;
       }
       
@@ -890,27 +1020,27 @@
         if (error) throw error;
         
         closeModal(modal);
-        showToast(optionId ? 'Option updated' : 'Option added', 'success');
+        showToast(optionId ? 'Variable updated' : 'Variable added', 'success');
         await loadAttributes();
       } catch (err) {
         console.error('Error saving option:', err);
-        showToast('Failed to save option: ' + err.message, 'error');
+        showToast('Failed to save variable: ' + err.message, 'error');
       }
     }
     
     async function deleteOption(optionId) {
-      if (!confirm('Delete this option?')) return;
+      if (!await confirm('Delete this variable?')) return;
       
       try {
         const supabase = await app.waitForSupabase();
         const { error } = await supabase.from('pricing_attribute_options').delete().eq('id', optionId);
         if (error) throw error;
         
-        showToast('Option deleted', 'success');
+        showToast('Variable deleted', 'success');
         await loadAttributes();
       } catch (err) {
         console.error('Error deleting option:', err);
-        showToast('Failed to delete option', 'error');
+        showToast('Failed to delete variable', 'error');
       }
     }
     

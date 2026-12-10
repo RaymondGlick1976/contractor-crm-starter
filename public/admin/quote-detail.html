@@ -742,7 +742,7 @@
 
     async function convertToInvoice() {
       if (!hasPermission('can_convert_quotes')) { showToast('You do not have permission to convert quotes', 'error'); return; }
-      if (!confirm('Create an invoice from this quote?')) return;
+      if (!await confirm('Create an invoice from this quote?')) return;
 
       try {
         const supabase = await app.waitForSupabase();
@@ -939,7 +939,7 @@
 
     async function unconvertQuote() {
       if (!hasPermission('can_convert_quotes')) { showToast('You do not have permission to convert quotes', 'error'); return; }
-      if (!confirm('This will delete the invoice created from this quote and set the quote back to accepted. Continue?')) return;
+      if (!await confirm('This will delete the invoice created from this quote and set the quote back to accepted. Continue?')) return;
 
       try {
         const supabase = await app.waitForSupabase();
@@ -998,7 +998,7 @@
 
     async function unlockQuote() {
       const previousStatus = quote.status;
-      if (!confirm(`This will temporarily set the quote back to "draft" so you can edit it. You will need to re-send it when done.\n\nCurrent status: ${previousStatus}\n\nContinue?`)) return;
+      if (!await confirm(`This will temporarily set the quote back to "draft" so you can edit it. You will need to re-send it when done.\n\nCurrent status: ${previousStatus}\n\nContinue?`)) return;
 
       try {
         const supabase = await app.waitForSupabase();
@@ -1687,7 +1687,7 @@
     }
     
     async function sendChangeOrder(id) {
-      if (!confirm('Send this change order to the customer?')) return;
+      if (!await confirm('Send this change order to the customer?')) return;
       try {
         const supabase = await app.waitForSupabase();
         await supabase.from('change_orders').update({ status: 'sent', sent_at: new Date().toISOString() }).eq('id', id);
@@ -1984,7 +1984,7 @@
       closeDropdowns();
       if (quote.status === 'archived') {
         // Unarchive
-        if (!confirm('Unarchive this quote?')) return;
+        if (!await confirm('Unarchive this quote?')) return;
         try {
           const supabase = await app.waitForSupabase();
           await supabase.from('quotes').update({ status: 'draft' }).eq('id', quote.id);
@@ -1995,7 +1995,7 @@
         }
       } else {
         // Archive
-        if (!confirm('Archive this quote? It will be hidden from the main list.')) return;
+        if (!await confirm('Archive this quote? It will be hidden from the main list.')) return;
         try {
           const supabase = await app.waitForSupabase();
           await supabase.from('quotes').update({ status: 'archived' }).eq('id', quote.id);
@@ -2010,7 +2010,7 @@
     async function deleteQuote() {
       if (!hasPermission('can_delete')) { showToast('You do not have permission to delete quotes', 'error'); return; }
       closeDropdowns();
-      if (!confirm(`Permanently delete quote ${quote.quote_number}? This cannot be undone.`)) return;
+      if (!await confirm(`Permanently delete quote ${quote.quote_number}? This cannot be undone.`)) return;
       
       try {
         const supabase = await app.waitForSupabase();
@@ -2025,7 +2025,7 @@
     
     async function duplicateQuote() {
       closeDropdowns();
-      if (!confirm('Create a duplicate of this quote?')) return;
+      if (!await confirm('Create a duplicate of this quote?')) return;
       
       try {
         const supabase = await app.waitForSupabase();
