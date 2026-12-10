@@ -5089,8 +5089,8 @@
       updatePackagesUI();
     }
     
-    function deletePackage(index) {
-      if (!confirm('Delete this bundle?')) return;
+    async function deletePackage(index) {
+      if (!await confirm('Delete this bundle?')) return;
       packages.splice(index, 1);
       updatePackagesUI();
       showToast('Package deleted', 'success');

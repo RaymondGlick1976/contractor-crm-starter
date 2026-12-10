@@ -695,7 +695,7 @@
         const coLabel = unbilledCOs.map(co => `#${co.change_order_number}`).join(', ');
         const addCoBtn = createElement('button', { className: 'btn btn-outline', textContent: `Add Change Order${unbilledCOs.length > 1 ? 's' : ''} ${coLabel}` });
         addCoBtn.addEventListener('click', async () => {
-          if (!confirm(`Add accepted change order${unbilledCOs.length > 1 ? 's' : ''} ${coLabel} to invoice ${invoice.invoice_number}?`)) return;
+          if (!await confirm(`Add accepted change order${unbilledCOs.length > 1 ? 's' : ''} ${coLabel} to invoice ${invoice.invoice_number}?`)) return;
           addCoBtn.disabled = true;
           try {
             await addChangeOrdersToInvoice(id, unbilledCOs);
@@ -1335,7 +1335,7 @@
     };
 
     window.archiveInvoice = async (id) => {
-      if (!confirm('Archive this invoice? It will be hidden from the default view.')) return;
+      if (!await confirm('Archive this invoice? It will be hidden from the default view.')) return;
       
       try {
         const supabase = await app.waitForSupabase();
@@ -1360,7 +1360,7 @@
     
     window.deleteInvoice = async (id) => {
       const invoice = invoices.find(i => i.id === id);
-      if (!confirm(`Permanently delete invoice ${invoice?.invoice_number || ''}? This cannot be undone.`)) return;
+      if (!await confirm(`Permanently delete invoice ${invoice?.invoice_number || ''}? This cannot be undone.`)) return;
       
       try {
         const supabase = await app.waitForSupabase();

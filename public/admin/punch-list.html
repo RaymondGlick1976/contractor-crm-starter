@@ -208,7 +208,7 @@
     }
 
     async function deleteItem(id) {
-      if (!confirm('Delete this punch list item?')) return;
+      if (!await confirm('Delete this punch list item?')) return;
       try {
         const supabase = await app.waitForSupabase();
         await supabase.from('punch_list_items').delete().eq('id', id);

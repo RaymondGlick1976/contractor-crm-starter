@@ -224,7 +224,7 @@
     }
 
     async function deleteTodo(id) {
-      if (!confirm('Delete this to-do?')) return;
+      if (!await confirm('Delete this to-do?')) return;
       try {
         const supabase = await app.waitForSupabase();
         const { error } = await supabase.from('todos').delete().eq('id', id);

@@ -526,7 +526,7 @@
     }
     
     async function deleteForm(id) {
-      if (!confirm('Delete this form and all its submissions?')) return;
+      if (!await confirm('Delete this form and all its submissions?')) return;
       try {
         const supabase = await app.waitForSupabase();
         await supabase.from('booking_forms').delete().eq('id', id);
@@ -730,7 +730,7 @@
     }
     
     async function deleteQuestion(id) {
-      if (!confirm('Delete this question?')) return;
+      if (!await confirm('Delete this question?')) return;
       try {
         const supabase = await app.waitForSupabase();
         await supabase.from('booking_form_questions').delete().eq('id', id);
