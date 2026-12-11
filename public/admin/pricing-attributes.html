@@ -1023,8 +1023,9 @@
               </div>
               <div>
                 <label class="form-label">Price tiers by quantity</label>
-                <textarea class="form-input" id="opt-tiers" rows="3" placeholder="up to 5: 15&#10;up to 7: 90%&#10;up to 999: 80%">${escapeHtml((opt?.rules?.tiers || []).map(t => `up to ${t.upto}: ${t.pct ? t.price + '%' : t.price}`).join('\n'))}</textarea>
-                <small class="text-muted">One tier per line: "up to [quantity]: [price each]". Add % to use a percentage of this variable's price instead of a dollar amount (e.g. "up to 9: 90%"). The first tier the quantity fits is used.</small>
+                <div id="opt-tiers-list">${(opt?.rules?.tiers || []).map(t => tierRowHtml(t)).join('')}</div>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="addTierRow()">+ Add tier</button>
+                <small class="text-muted" style="display:block;margin-top:4px;">Each row: up to this quantity, charge this price each. Choose $ for a dollar amount or % for a percentage of this variable's price (e.g. up to 9 = 90%). The first row the quantity fits is used.</small>
               </div>
               <div>
                 <label class="form-label">Only include when these are on the item</label>
@@ -1107,6 +1108,19 @@
       $('#opt-name').focus();
     }
     
+    function tierRowHtml(t) {
+      t = t || {};
+      return `<div class="tier-row" style="display:flex;gap:6px;align-items:center;margin-bottom:6px;flex-wrap:wrap;">
+        <span>Up to</span><input type="number" class="form-input tier-upto" value="${t.upto ?? ''}" min="0" step="any" placeholder="qty" style="max-width:80px;">
+        <span>each:</span><select class="form-select tier-kind" style="max-width:70px;"><option value="$" ${t.pct ? '' : 'selected'}>$</option><option value="%" ${t.pct ? 'selected' : ''}>%</option></select>
+        <input type="number" class="form-input tier-price" value="${t.price ?? ''}" min="0" step="0.01" placeholder="price" style="max-width:100px;">
+        <button type="button" class="btn btn-secondary btn-sm" onclick="this.closest('.tier-row').remove()" title="Remove tier">&times;</button>
+      </div>`;
+    }
+    function addTierRow() {
+      document.getElementById('opt-tiers-list').insertAdjacentHTML('beforeend', tierRowHtml({}));
+    }
+
     async function saveOption(attributeId, optionId, modal) {
       const name = $('#opt-name').value.trim();
       const description = $('#opt-description').value.trim() || null;
@@ -1143,8 +1157,12 @@
         if (picked('rule-only').length) rules.only_with = picked('rule-only');
         const minV = $('#opt-min').value; if (minV !== '' && parseFloat(minV) > 0) rules.min_charge = parseFloat(minV);
         const waiveV = $('#opt-waive').value; if (waiveV !== '' && parseFloat(waiveV) > 0) rules.waive_over = parseFloat(waiveV);
-        const tiers = $('#opt-tiers').value.split('\n').map(l => l.match(/(\d+(?:\.\d+)?)\s*[:,=]\s*\$?(\d+(?:\.\d+)?)\s*(%)?/)).filter(Boolean)
-          .map(m => (m[3] ? { upto: parseFloat(m[1]), price: parseFloat(m[2]), pct: true } : { upto: parseFloat(m[1]), price: parseFloat(m[2]) })).sort((a, b) => a.upto - b.upto);
+        const tiers = [...document.querySelectorAll('#opt-tiers-list .tier-row')].map(r => {
+          const upto = parseFloat(r.querySelector('.tier-upto').value);
+          const price = parseFloat(r.querySelector('.tier-price').value);
+          if (!(upto > 0) || isNaN(price)) return null;
+          return r.querySelector('.tier-kind').value === '%' ? { upto, price, pct: true } : { upto, price };
+        }).filter(Boolean).sort((a, b) => a.upto - b.upto);
         if (tiers.length) rules.tiers = tiers;
         if (Object.keys(rules).length) data.rules = rules;
         else if (prevOpt && prevOpt.rules && Object.keys(prevOpt.rules).length) data.rules = null;
