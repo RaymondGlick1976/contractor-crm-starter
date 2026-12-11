@@ -38,8 +38,8 @@
       @media (hover: none) { .tc-reply-btn { opacity: 1; } }
       .tc-reply-btn:hover { color: var(--color-primary); }
       .tc-reply-btn + .tc-del { margin-left: 4px; }
-      .tc-quote { margin-top: 6px; padding: 4px 8px; border-left: 3px solid var(--color-border); background: var(--color-bg-soft, #f1f5f9); border-radius: 4px; font-size: 12px; color: var(--color-text-muted); cursor: pointer; overflow-wrap: anywhere; }
-      .tc-quote strong { color: var(--color-text); font-weight: 600; margin-right: 4px; }
+      .tc-quote { margin-top: 6px; padding: 6px 10px; border-left: 3px solid var(--color-primary); background: var(--color-bg-soft, #f1f5f9); border-radius: 4px; font-size: 13px; line-height: 1.35; color: var(--color-text); cursor: pointer; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+      .tc-quote strong { color: var(--color-primary); font-weight: 600; margin-right: 6px; }
       .tc-quote:hover { background: #e8eef5; }
       .tc-msg.tc-flash { animation: tc-flash 1.6s ease-out; }
       @keyframes tc-flash { 0% { background: #fef9c3; } 100% { background: #fff; } }
@@ -529,7 +529,7 @@
       const m = messages.find(x => x.id === id);
       if (!m) return;
       const text = m.body || ((Array.isArray(m.attachments) && m.attachments.length) ? '📎 Attachment' : '');
-      replyTo = { id: m.id, user_name: m.user_name || 'Unknown', snippet: snippet(text, 140) };
+      replyTo = { id: m.id, user_name: m.user_name || 'Unknown', snippet: snippet(text, 240) };
       renderReplyBar();
       inputEl.focus();
     }
