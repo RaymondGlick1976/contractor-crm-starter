@@ -1106,9 +1106,9 @@ document.addEventListener('DOMContentLoaded', () => {
         a.setAttribute('href', `/schedule/${u.org_slug}`);
       });
     }
-    // Sidebar shows the business name until a logo is uploaded
+    // Sidebar always shows the business name (the logo is only used on quotes and invoices)
     const side = document.querySelector('.sidebar-logo');
-    if (side && u?.org_name && !localStorage.getItem('brand_logo_url') && !side.querySelector('.sidebar-org-name')) {
+    if (side && u?.org_name && !side.querySelector('.sidebar-org-name')) {
       const nameEl = createElement('div', { className: 'sidebar-org-name', textContent: u.org_name,
         style: 'color:#fff;font-weight:700;font-size:1.05rem;line-height:1.2;padding:4px 0;' });
       side.appendChild(nameEl);
@@ -1119,9 +1119,12 @@ document.addEventListener('DOMContentLoaded', () => {
   const cachedColor = localStorage.getItem('brand_color');
   if (cachedColor) applyBrandColor(cachedColor);
 
+  // The side menu never shows the logo; it shows the business name instead
+  document.querySelectorAll('.sidebar-logo [data-brand-logo]').forEach(img => { img.style.display = 'none'; });
+
   // Apply cached brand logo immediately to prevent flash
   const cachedLogo = localStorage.getItem('brand_logo_url');
-  document.querySelectorAll('[data-brand-logo]').forEach(img => {
+  brandLogoImgs().forEach(img => {
     if (cachedLogo) { img.src = cachedLogo; img.style.display = ''; }
     else { img.style.display = 'none'; }
   });
@@ -1133,6 +1136,11 @@ document.addEventListener('DOMContentLoaded', () => {
 // =============================================
 // BRAND SETTINGS
 // =============================================
+
+// Logo images outside the side menu (the side menu shows the business name instead)
+function brandLogoImgs() {
+  return [...document.querySelectorAll('[data-brand-logo]')].filter(img => !img.closest('.sidebar-logo'));
+}
 
 async function loadBrandSettings() {
   try {
@@ -1157,13 +1165,13 @@ async function loadBrandSettings() {
       // Apply logo
       if (branding.logo_url) {
         localStorage.setItem('brand_logo_url', branding.logo_url);
-        document.querySelectorAll('[data-brand-logo]').forEach(img => {
+        brandLogoImgs().forEach(img => {
           img.src = branding.logo_url;
           img.style.display = '';
         });
       } else {
         localStorage.removeItem('brand_logo_url');
-        document.querySelectorAll('[data-brand-logo]').forEach(img => {
+        brandLogoImgs().forEach(img => {
           img.style.display = 'none';
         });
       }
@@ -1171,7 +1179,7 @@ async function loadBrandSettings() {
       // No branding saved in DB — clear stale cache so CSS defaults apply
       localStorage.removeItem('brand_color');
       localStorage.removeItem('brand_logo_url');
-      document.querySelectorAll('[data-brand-logo]').forEach(img => {
+      brandLogoImgs().forEach(img => {
         img.style.display = 'none';
       });
     }
