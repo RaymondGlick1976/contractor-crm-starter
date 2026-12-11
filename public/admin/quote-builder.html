@@ -383,6 +383,41 @@
       background: rgba(30, 58, 95, 0.05);
     }
     
+    /* Library item picker laid out like the Custom Library: folders with item rows */
+    .picker-tree {
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-md);
+      max-height: 55vh;
+      overflow-y: auto;
+    }
+    .picker-folder {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 12px;
+      font-weight: 600;
+      cursor: pointer;
+      background: var(--color-bg-soft, #f7f8fa);
+      border-top: 1px solid var(--color-border);
+      user-select: none;
+    }
+    .picker-tree > .picker-folder:first-child { border-top: none; }
+    .picker-folder .chev { width: 12px; color: var(--color-text-muted); transition: transform var(--transition-fast); }
+    .picker-folder.open .chev { transform: rotate(90deg); }
+    .picker-folder .count { color: var(--color-text-muted); font-weight: 400; font-size: 0.8rem; }
+    .picker-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 12px 7px 32px;
+      cursor: pointer;
+      border-top: 1px solid var(--color-border-light, #eef0f3);
+    }
+    .picker-row:hover { background: var(--color-bg); }
+    .picker-row.selected { background: rgba(30, 58, 95, 0.07); }
+    .picker-row input { pointer-events: none; margin: 0; }
+    .picker-row .price { margin-left: auto; color: var(--color-text-muted); font-size: 0.85rem; white-space: nowrap; }
+
     .summary-card {
       position: sticky;
       top: calc(var(--header-height) + var(--space-xl));
@@ -1266,7 +1301,12 @@
             }
             const attr = pricingAttributes.find(a => a.id === m.attribute_id);
             if (attr) {
-              catalogItemAttributes[m.item_id].push({ ...attr, catalog_pricing_type: m.pricing_type || 'each' });
+              const catType = m.pricing_type || 'each';
+              // Linear feet / percentage set on the item override each option's own pricing type
+              const options = (catType === 'linft' || catType === 'percentage')
+                ? (attr.options || []).map(o => ({ ...o, pricing_type: catType }))
+                : attr.options;
+              catalogItemAttributes[m.item_id].push({ ...attr, options, catalog_pricing_type: catType });
             }
           });
         } catch (attrErr) {
@@ -2059,8 +2099,16 @@
       const isCustomItem = !catalogItem;
       
       // Track attribute instances (for multiple of same attribute)
-      // Start EMPTY - user adds what they need
-      let attributeInstances = [];
+      // Start with any attribute that sets the item's price (e.g. a building's
+      // size) already added, so it isn't missed; the user picks the option.
+      let attributeInstances = (catalogItem ? (itemAttrs || []) : [])
+        .filter(attr => attr.counts_as_base_price)
+        .map(attr => ({
+          attrId: attr.id, attrName: attr.name, attr,
+          catalogPricingType: attr.catalog_pricing_type || 'each',
+          optionId: '',
+          quantity: 1, width: null, height: null, unitPriceOverride: null
+        }));
       
       const PRICING_LABELS = {
         sqft: 'Sq. Ft.',
@@ -2085,7 +2133,7 @@
           const effectiveUnitPrice = inst.unitPriceOverride !== null ? inst.unitPriceOverride : defaultUnitPrice;
           const showQty = selectedOpt && pricingType !== 'percentage' && !isSqft;
           const showDims = selectedOpt && isSqft && pricingType !== 'percentage';
-          const lineTotal = selectedOpt ? calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, isSqft ? ((inst.width || 0) * (inst.height || 0)) / 144 : inst.quantity, currentBasePrice) : 0;
+          const lineTotal = selectedOpt ? calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, isSqft ? ((inst.width || 0) * (inst.height || 0)) / 144 : inst.quantity, getPercentageBase(attributeInstances, currentBasePrice)) : 0;
 
           // Grid columns: select + price + (qty OR W+H) + total
           // For sqft (showDims): select spans full width, then $/unit + W + H + Total on next row
@@ -2098,9 +2146,15 @@
             <div class="attr-instance" data-idx="${idx}" style="padding: var(--space-md); background: var(--color-bg); border-radius: var(--radius-md); margin-bottom: var(--space-md);">
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-sm);">
                 <label class="form-label" style="margin: 0;">${attr.name}${isSqft ? ' <span class="text-muted text-sm">(sq ft)</span>' : ''}</label>
-                <button type="button" class="btn btn-ghost btn-sm remove-instance" data-idx="${idx}" title="Remove">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-                </button>
+                <div style="display: flex; align-items: center; gap: var(--space-sm);">
+                  <label class="form-check" style="margin: 0; font-size: 0.75rem; white-space: nowrap;" title="Leave unchecked to list this choice on the customer's quote (prices are never shown per option)">
+                    <input type="checkbox" class="attr-hidden-check" data-idx="${idx}" ${inst.hidden ? 'checked' : ''}>
+                    <span>Hide from customer</span>
+                  </label>
+                  <button type="button" class="btn btn-ghost btn-sm remove-instance" data-idx="${idx}" title="Remove">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                  </button>
+                </div>
               </div>
               <div style="display: grid; grid-template-columns: ${gridCols}; gap: var(--space-sm); align-items: end;">
                 <div${showDims ? ' style="grid-column: 1 / -1;"' : ''}>
@@ -2205,7 +2259,7 @@
             const defaultUnitPrice = parseFloat(selectedOpt.unit_price ?? selectedOpt.flat_adjustment ?? 0);
             const effectiveUnitPrice = inst.unitPriceOverride !== null ? inst.unitPriceOverride : defaultUnitPrice;
             const qty = isSqft ? ((inst.width || 0) * (inst.height || 0)) / 144 : inst.quantity;
-            attributeTotal += calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, qty, currentBasePrice);
+            attributeTotal += calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, qty, getPercentageBase(attributeInstances, currentBasePrice));
           }
         });
 
@@ -2254,7 +2308,7 @@
             const selectedOpt = inst.attr.options?.find(o => o.id === inst.optionId);
             if (selectedOpt) {
               const pricingType = selectedOpt.pricing_type || 'each';
-              const lineTotal = calculateAttributeLineTotalWithPrice(newPrice, pricingType, getEffectiveQty(inst), currentBasePrice);
+              const lineTotal = calculateAttributeLineTotalWithPrice(newPrice, pricingType, getEffectiveQty(inst), getPercentageBase(attributeInstances, currentBasePrice));
               e.target.closest('.attr-instance').querySelector('.attr-line-total').textContent = formatCurrency(lineTotal);
             }
             updateTotalPreview();
@@ -2273,7 +2327,7 @@
               const pricingType = selectedOpt.pricing_type || 'each';
               const defaultUnitPrice = parseFloat(selectedOpt.unit_price ?? selectedOpt.flat_adjustment ?? 0);
               const effectiveUnitPrice = inst.unitPriceOverride !== null ? inst.unitPriceOverride : defaultUnitPrice;
-              const lineTotal = calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, inst.quantity, currentBasePrice);
+              const lineTotal = calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, inst.quantity, getPercentageBase(attributeInstances, currentBasePrice));
               e.target.closest('.attr-instance').querySelector('.attr-line-total').textContent = formatCurrency(lineTotal);
             }
             updateTotalPreview();
@@ -2294,10 +2348,18 @@
               const defaultUnitPrice = parseFloat(selectedOpt.unit_price ?? selectedOpt.flat_adjustment ?? 0);
               const effectiveUnitPrice = inst.unitPriceOverride !== null ? inst.unitPriceOverride : defaultUnitPrice;
               const sqft = ((inst.width || 0) * (inst.height || 0)) / 144;
-              const lineTotal = calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, sqft, currentBasePrice);
+              const lineTotal = calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, sqft, getPercentageBase(attributeInstances, currentBasePrice));
               e.target.closest('.attr-instance').querySelector('.attr-line-total').textContent = formatCurrency(lineTotal);
             }
             updateTotalPreview();
+          });
+        });
+
+        // Hide from customer checkboxes
+        content.querySelectorAll('.attr-hidden-check').forEach(cb => {
+          cb.addEventListener('change', (e) => {
+            const idx = parseInt(e.target.dataset.idx);
+            attributeInstances[idx].hidden = e.target.checked;
           });
         });
 
@@ -2525,7 +2587,7 @@
             const optPricingType = selectedOpt.pricing_type || 'each';
             const isSqft = catPricingType === 'sqft' || optPricingType === 'sqft';
             const qty = isSqft ? ((inst.width || 0) * (inst.height || 0)) / 144 : inst.quantity;
-            const lineTotal = calculateAttributeLineTotalWithPrice(effectiveUnitPrice, optPricingType, qty, finalBasePrice);
+            const lineTotal = calculateAttributeLineTotalWithPrice(effectiveUnitPrice, optPricingType, qty, getPercentageBase(attributeInstances, finalBasePrice));
             const selEntry = {
               attribute_id: inst.attrId,
               attribute_name: inst.attrName,
@@ -2535,7 +2597,8 @@
               pricing_type: selectedOpt.pricing_type || 'each',
               catalog_pricing_type: catPricingType,
               quantity: qty,
-              line_total: lineTotal
+              line_total: lineTotal,
+              counts_as_base_price: !!attr.counts_as_base_price
             };
             if (isSqft) {
               selEntry.width = inst.width || 0;
@@ -2543,7 +2606,7 @@
             }
             // If attribute is public, embed available options for customer selection
             const attrObj = pricingAttributes.find(a => a.id === inst.attrId);
-            if (attrObj?.is_public) {
+            if (attrObj?.is_public && !inst.hidden) {
               selEntry.is_public = true;
               selEntry.available_options = (attrObj.options || [])
                 .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0))
@@ -2554,6 +2617,7 @@
                   pricing_type: opt.pricing_type || 'each'
                 }));
             }
+            if (inst.hidden) selEntry.hidden = true;
             selections.push(selEntry);
           }
         });
@@ -2577,6 +2641,32 @@
     }
     
     // Helper to calculate with a specific unit price
+    // Percentage options ("5% of base price") are figured on the item's base price
+    // plus the price of any option whose attribute "counts as base price" (for
+    // example a building's size). Items without such an attribute are unchanged.
+    // The attribute as set up on a catalog item (with that item's pricing type), or the plain attribute
+    function findItemAttr(catalogItemId, attrId) {
+      return (catalogItemId && (catalogItemAttributes[catalogItemId] || []).find(a => a.id === attrId))
+        || pricingAttributes.find(a => a.id === attrId);
+    }
+
+    function getPercentageBase(instances, basePrice) {
+      let total = parseFloat(basePrice) || 0;
+      (instances || []).forEach(inst => {
+        if (!inst.attr?.counts_as_base_price) return;
+        const opt = inst.attr.options?.find(o => o.id === inst.optionId);
+        if (!opt || (opt.pricing_type || 'each') === 'percentage') return;
+        const unit = (inst.unitPriceOverride !== null && inst.unitPriceOverride !== undefined)
+          ? parseFloat(inst.unitPriceOverride) || 0
+          : parseFloat(opt.unit_price ?? opt.flat_adjustment ?? 0);
+        const catPricingType = inst.catalogPricingType || inst.attr.catalog_pricing_type || 'each';
+        const isSqft = catPricingType === 'sqft' || opt.pricing_type === 'sqft';
+        const qty = isSqft ? ((inst.width || 0) * (inst.height || 0)) / 144 : (inst.quantity ?? 1);
+        total += unit * qty;
+      });
+      return total;
+    }
+
     function calculateAttributeLineTotalWithPrice(unitPrice, pricingType, quantity, basePrice) {
       if (pricingType === 'percentage') {
         return basePrice * (unitPrice / 100);
@@ -2597,7 +2687,7 @@
       let attributeInstances = [];
       if (item.attributeSelections && item.attributeSelections.length > 0) {
         attributeInstances = item.attributeSelections.map(sel => {
-          const attr = pricingAttributes.find(a => a.id === sel.attribute_id);
+          const attr = findItemAttr(catalogItem?.id, sel.attribute_id);
           return {
             attrId: sel.attribute_id,
             attrName: sel.attribute_name,
@@ -2643,7 +2733,7 @@
           const effectiveUnitPrice = inst.unitPriceOverride !== null ? inst.unitPriceOverride : defaultUnitPrice;
           const showQty = selectedOpt && pricingType !== 'percentage' && !isSqft;
           const showDims = selectedOpt && isSqft && pricingType !== 'percentage';
-          const lineTotal = selectedOpt ? calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, isSqft ? ((inst.width || 0) * (inst.height || 0)) / 144 : inst.quantity, currentBasePrice) : 0;
+          const lineTotal = selectedOpt ? calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, isSqft ? ((inst.width || 0) * (inst.height || 0)) / 144 : inst.quantity, getPercentageBase(attributeInstances, currentBasePrice)) : 0;
 
           // For sqft (showDims): select spans full width, then $/unit + W + H + Total on next row
           const dimCols = showDims ? '70px 70px' : showQty ? '80px' : '';
@@ -2656,10 +2746,10 @@
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-sm);">
                 <label class="form-label" style="margin: 0;">${attr.name}${isSqft ? ' <span class="text-muted text-sm">(sq ft)</span>' : ''}</label>
                 <div style="display: flex; align-items: center; gap: var(--space-sm);">
-                  ${attr.is_public ? `<label class="form-check" style="margin: 0; font-size: 0.75rem; white-space: nowrap;" title="Hide this attribute from the customer portal">
+                  <label class="form-check" style="margin: 0; font-size: 0.75rem; white-space: nowrap;" title="Leave unchecked to list this choice on the customer's quote (prices are never shown per option)">
                     <input type="checkbox" class="attr-hidden-check" data-idx="${idx}" ${inst.hidden ? 'checked' : ''}>
                     <span>Hide from customer</span>
-                  </label>` : ''}
+                  </label>
                   <button type="button" class="btn btn-ghost btn-sm remove-instance" data-idx="${idx}" title="Remove">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                   </button>
@@ -2751,7 +2841,7 @@
             const defaultUnitPrice = parseFloat(selectedOpt.unit_price ?? selectedOpt.flat_adjustment ?? 0);
             const effectiveUnitPrice = inst.unitPriceOverride !== null ? inst.unitPriceOverride : defaultUnitPrice;
             const qty = isSqft ? ((inst.width || 0) * (inst.height || 0)) / 144 : inst.quantity;
-            attributeTotal += calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, qty, currentBasePrice);
+            attributeTotal += calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, qty, getPercentageBase(attributeInstances, currentBasePrice));
           }
         });
 
@@ -2800,7 +2890,7 @@
             const selectedOpt = inst.attr.options?.find(o => o.id === inst.optionId);
             if (selectedOpt) {
               const pricingType = selectedOpt.pricing_type || 'each';
-              const lineTotal = calculateAttributeLineTotalWithPrice(newPrice, pricingType, getEffectiveQty(inst), currentBasePrice);
+              const lineTotal = calculateAttributeLineTotalWithPrice(newPrice, pricingType, getEffectiveQty(inst), getPercentageBase(attributeInstances, currentBasePrice));
               e.target.closest('.attr-instance').querySelector('.attr-line-total').textContent = formatCurrency(lineTotal);
             }
             updateTotalPreview();
@@ -2819,7 +2909,7 @@
               const pricingType = selectedOpt.pricing_type || 'each';
               const defaultUnitPrice = parseFloat(selectedOpt.unit_price ?? selectedOpt.flat_adjustment ?? 0);
               const effectiveUnitPrice = inst.unitPriceOverride !== null ? inst.unitPriceOverride : defaultUnitPrice;
-              const lineTotal = calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, inst.quantity, currentBasePrice);
+              const lineTotal = calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, inst.quantity, getPercentageBase(attributeInstances, currentBasePrice));
               e.target.closest('.attr-instance').querySelector('.attr-line-total').textContent = formatCurrency(lineTotal);
             }
             updateTotalPreview();
@@ -2840,7 +2930,7 @@
               const defaultUnitPrice = parseFloat(selectedOpt.unit_price ?? selectedOpt.flat_adjustment ?? 0);
               const effectiveUnitPrice = inst.unitPriceOverride !== null ? inst.unitPriceOverride : defaultUnitPrice;
               const sqft = ((inst.width || 0) * (inst.height || 0)) / 144;
-              const lineTotal = calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, sqft, currentBasePrice);
+              const lineTotal = calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, sqft, getPercentageBase(attributeInstances, currentBasePrice));
               e.target.closest('.attr-instance').querySelector('.attr-line-total').textContent = formatCurrency(lineTotal);
             }
             updateTotalPreview();
@@ -3064,7 +3154,7 @@
             const optPricingType = selectedOpt.pricing_type || 'each';
             const isSqft = catPricingType === 'sqft' || optPricingType === 'sqft';
             const qty = isSqft ? ((inst.width || 0) * (inst.height || 0)) / 144 : inst.quantity;
-            const lineTotal = calculateAttributeLineTotalWithPrice(effectiveUnitPrice, optPricingType, qty, currentBasePrice);
+            const lineTotal = calculateAttributeLineTotalWithPrice(effectiveUnitPrice, optPricingType, qty, getPercentageBase(attributeInstances, currentBasePrice));
             attributeTotal += lineTotal;
             const selEntry = {
               attribute_id: inst.attrId,
@@ -3075,7 +3165,8 @@
               pricing_type: selectedOpt.pricing_type || 'each',
               catalog_pricing_type: catPricingType,
               quantity: qty,
-              line_total: lineTotal
+              line_total: lineTotal,
+              counts_as_base_price: !!attr.counts_as_base_price
             };
             if (isSqft) {
               selEntry.width = inst.width || 0;
@@ -3324,6 +3415,12 @@
           title: 'Edit item',
           innerHTML: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>',
           onClick: () => editLineItem(index)
+        }));
+        editCell.appendChild(createElement('button', {
+          className: 'btn btn-ghost btn-sm',
+          title: 'Add to bundle',
+          innerHTML: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>',
+          onClick: () => showAddToBundleModal(index)
         }));
         row.appendChild(editCell);
         
@@ -4938,7 +5035,7 @@
                       <div style="font-size: 0.7rem; color: var(--color-text-muted); margin-top: 2px;">
                         <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align: middle; margin-right: 2px;">
                           <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
-                        ${item.attributeSelections.length} attr${item.attributeSelections.length > 1 ? 's' : ''} (hidden)
+                        ${item.attributeSelections.map(sel => sel.option_name ? `${sel.attribute_name}: ${sel.option_name}${sel.hidden ? ' (hidden)' : ''}` : '').filter(Boolean).join(' · ')}
                       </div>
                     ` : ''}
                   </div>
@@ -4989,6 +5086,77 @@
       }, 0);
     }
     
+    // Copy or move a line item into an existing bundle or a new one
+    function showAddToBundleModal(lineIndex) {
+      const li = lineItems[lineIndex];
+      if (!li) return;
+      const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const content = createElement('div');
+      content.innerHTML = `
+        <p class="mb-md"><strong>${esc(li.description || 'Item')}</strong></p>
+        <div class="form-group">
+          <label class="form-label">Bundle</label>
+          <select id="atb-bundle" class="form-select">
+            ${packages.map((p, i) => `<option value="${i}">${esc(p.name || 'Bundle ' + (i + 1))}</option>`).join('')}
+            <option value="new" ${packages.length === 0 ? 'selected' : ''}>+ New bundle</option>
+          </select>
+        </div>
+        <div class="form-group" id="atb-new-wrap" style="${packages.length === 0 ? '' : 'display: none;'}">
+          <label class="form-label">New bundle name</label>
+          <input type="text" id="atb-new-name" class="form-input" autocomplete="off" placeholder="e.g., Basic, Standard, Premium">
+        </div>
+        <label class="form-check">
+          <input type="checkbox" id="atb-keep">
+          <span class="form-check-label">Also keep it in the line items</span>
+        </label>
+      `;
+      const sel = content.querySelector('#atb-bundle');
+      sel.addEventListener('change', () => {
+        content.querySelector('#atb-new-wrap').style.display = sel.value === 'new' ? '' : 'none';
+      });
+
+      const footer = createElement('div', { className: 'btn-group' }, [
+        createElement('button', { className: 'btn btn-secondary', textContent: 'Cancel', onClick: () => closeModal(modal) }),
+        createElement('button', {
+          className: 'btn btn-primary',
+          textContent: 'Add to Bundle',
+          onClick: () => {
+            let pkgIndex;
+            if (sel.value === 'new') {
+              const name = content.querySelector('#atb-new-name').value.trim();
+              if (!name) { showToast('Give the new bundle a name', 'error'); return; }
+              packages.push({
+                name, description: '', price: null, apply_tax: false, tax_rate: 0,
+                hide_non_included: false, is_recommended: false, is_selected: false, items: []
+              });
+              pkgIndex = packages.length - 1;
+            } else {
+              pkgIndex = parseInt(sel.value, 10);
+            }
+            packages[pkgIndex].items.push({
+              name: li.description || '',
+              description: li.details || '',
+              quantity: parseFloat(li.quantity) || 1,
+              price: parseFloat(li.unitPrice) || 0,
+              basePrice: li.basePrice ?? li.unitPrice ?? 0,
+              attributeSelections: li.attributeSelections ? JSON.parse(JSON.stringify(li.attributeSelections)) : [],
+              is_included: true
+            });
+            if (!content.querySelector('#atb-keep').checked) {
+              lineItems.splice(lineIndex, 1);
+              renderLineItems();
+              updateSummary();
+            }
+            updatePackagesUI();
+            markDirty();
+            closeModal(modal);
+            showToast('Added to ' + packages[pkgIndex].name, 'success');
+          }
+        })
+      ]);
+      const modal = createModal({ title: 'Add to Bundle', content, footer });
+    }
+
     function addPackage() {
       showPackageModal();
     }
@@ -5178,7 +5346,7 @@
         style: 'border-top: 1px solid var(--color-border);',
         innerHTML: `
           <button class="btn btn-link" id="add-custom-pkg-item">+ Add Custom Item</button>
-          ${hasAttrs ? '<p class="text-muted text-sm mt-md"><strong>Tip:</strong> After adding items, click the edit button to add pricing attributes. Attributes are hidden from customer view.</p>' : ''}
+          ${hasAttrs ? '<p class="text-muted text-sm mt-md"><strong>Tip:</strong> Items with options open their options box right after you add them. Customers see option names, not their prices.</p>' : ''}
         `
       }));
       
@@ -5192,8 +5360,12 @@
           className: 'btn btn-primary',
           textContent: 'Add Selected',
           onClick: () => {
+            let firstWithOptions = null;
             catalogItems.filter(i => pkgSelected.has(i.id)).forEach(item => {
               if (item) {
+                if (firstWithOptions === null && (catalogItemAttributes[item.id] || []).length > 0) {
+                  firstWithOptions = packages[packageIndex].items.length;
+                }
                 packages[packageIndex].items.push({
                   name: item.name,
                   description: item.description || '',
@@ -5207,6 +5379,10 @@
             });
             updatePackagesUI();
             closeModal(modal);
+            // Open the options box right away (size, windows, porch...) like a regular line item
+            if (firstWithOptions !== null) {
+              setTimeout(() => editPackageItem(packageIndex, firstWithOptions), 0);
+            }
           }
         })
       ]);
@@ -5248,9 +5424,10 @@
       
       // Reconstruct attribute instances from saved selections (like editLineItem)
       let attributeInstances = [];
+      const pkgCatalogItemForAttrs = item ? catalogItems.find(c => c.name === item.name) : null;
       if (item?.attributeSelections && item.attributeSelections.length > 0) {
         attributeInstances = item.attributeSelections.map(sel => {
-          const attr = pricingAttributes.find(a => a.id === sel.attribute_id);
+          const attr = findItemAttr(pkgCatalogItemForAttrs?.id, sel.attribute_id);
           return {
             attrId: sel.attribute_id,
             attrName: sel.attribute_name,
@@ -5260,7 +5437,8 @@
             quantity: sel.quantity || 1,
             width: sel.width || null,
             height: sel.height || null,
-            unitPriceOverride: sel.unit_price
+            unitPriceOverride: sel.unit_price,
+            hidden: sel.hidden || false
           };
         }).filter(inst => inst.attr);
       }
@@ -5271,6 +5449,16 @@
       const pkgItemAttrs = pkgCatalogItem
         ? (catalogItemAttributes[pkgCatalogItem.id] || [])
         : pricingAttributes;
+      if (pkgCatalogItem && attributeInstances.length === 0 && !(item?.attributeSelections || []).length) {
+        attributeInstances = pkgItemAttrs
+          .filter(attr => attr.counts_as_base_price)
+          .map(attr => ({
+            attrId: attr.id, attrName: attr.name, attr,
+            catalogPricingType: attr.catalog_pricing_type || 'each',
+            optionId: '',
+            quantity: 1, width: null, height: null, unitPriceOverride: null
+          }));
+      }
 
       const PRICING_LABELS = {
         sqft: 'Sq. Ft.',
@@ -5295,7 +5483,7 @@
             const defaultUnitPrice = parseFloat(selectedOpt.unit_price ?? selectedOpt.flat_adjustment ?? 0);
             const effectiveUnitPrice = inst.unitPriceOverride !== null ? inst.unitPriceOverride : defaultUnitPrice;
             const qty = isSqft ? ((inst.width || 0) * (inst.height || 0)) / 144 : inst.quantity;
-            total += calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, qty, currentBasePrice);
+            total += calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, qty, getPercentageBase(attributeInstances, currentBasePrice));
           }
         });
         return total;
@@ -5328,7 +5516,7 @@
           const effectiveUnitPrice = inst.unitPriceOverride !== null ? inst.unitPriceOverride : defaultUnitPrice;
           const showQty = selectedOpt && pricingType !== 'percentage' && !isSqft;
           const showDims = selectedOpt && isSqft && pricingType !== 'percentage';
-          const lineTotal = selectedOpt ? calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, isSqft ? ((inst.width || 0) * (inst.height || 0)) / 144 : inst.quantity, currentBasePrice) : 0;
+          const lineTotal = selectedOpt ? calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, isSqft ? ((inst.width || 0) * (inst.height || 0)) / 144 : inst.quantity, getPercentageBase(attributeInstances, currentBasePrice)) : 0;
 
           // For sqft (showDims): select spans full width, then $/unit + W + H + Total on next row
           const dimCols = showDims ? '70px 70px' : showQty ? '80px' : '';
@@ -5340,9 +5528,15 @@
             <div class="attr-instance" data-idx="${idx}" style="padding: var(--space-md); background: var(--color-bg); border-radius: var(--radius-md); margin-bottom: var(--space-md);">
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-sm);">
                 <label class="form-label" style="margin: 0;">${attr.name}${isSqft ? ' <span class="text-muted text-sm">(sq ft)</span>' : ''}</label>
-                <button type="button" class="btn btn-ghost btn-sm pkg-remove-instance" data-idx="${idx}" title="Remove">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-                </button>
+                <div style="display: flex; align-items: center; gap: var(--space-sm);">
+                  <label class="form-check" style="margin: 0; font-size: 0.75rem; white-space: nowrap;" title="Leave unchecked to list this choice on the customer's quote (prices are never shown per option)">
+                    <input type="checkbox" class="pkg-attr-hidden-check" data-idx="${idx}" ${inst.hidden ? 'checked' : ''}>
+                    <span>Hide from customer</span>
+                  </label>
+                  <button type="button" class="btn btn-ghost btn-sm pkg-remove-instance" data-idx="${idx}" title="Remove">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                  </button>
+                </div>
               </div>
               <div style="display: grid; grid-template-columns: ${gridCols}; gap: var(--space-sm); align-items: end;">
                 <div${showDims ? ' style="grid-column: 1 / -1;"' : ''}>
@@ -5450,7 +5644,7 @@
             const currentBasePrice = parseFloat(content.querySelector('#item-price')?.value) || 0;
             if (selectedOpt) {
               const pricingType = selectedOpt.pricing_type || 'each';
-              const lineTotal = calculateAttributeLineTotalWithPrice(newPrice, pricingType, getEffectiveQty(inst), currentBasePrice);
+              const lineTotal = calculateAttributeLineTotalWithPrice(newPrice, pricingType, getEffectiveQty(inst), getPercentageBase(attributeInstances, currentBasePrice));
               e.target.closest('.attr-instance').querySelector('.pkg-attr-line-total').textContent = formatCurrency(lineTotal);
             }
             updatePkgTotalPreview();
@@ -5470,7 +5664,7 @@
               const pricingType = selectedOpt.pricing_type || 'each';
               const defaultUnitPrice = parseFloat(selectedOpt.unit_price ?? selectedOpt.flat_adjustment ?? 0);
               const effectiveUnitPrice = inst.unitPriceOverride !== null ? inst.unitPriceOverride : defaultUnitPrice;
-              const lineTotal = calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, inst.quantity, currentBasePrice);
+              const lineTotal = calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, inst.quantity, getPercentageBase(attributeInstances, currentBasePrice));
               e.target.closest('.attr-instance').querySelector('.pkg-attr-line-total').textContent = formatCurrency(lineTotal);
             }
             updatePkgTotalPreview();
@@ -5492,7 +5686,7 @@
               const defaultUnitPrice = parseFloat(selectedOpt.unit_price ?? selectedOpt.flat_adjustment ?? 0);
               const effectiveUnitPrice = inst.unitPriceOverride !== null ? inst.unitPriceOverride : defaultUnitPrice;
               const sqft = ((inst.width || 0) * (inst.height || 0)) / 144;
-              const lineTotal = calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, sqft, currentBasePrice);
+              const lineTotal = calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, sqft, getPercentageBase(attributeInstances, currentBasePrice));
               e.target.closest('.attr-instance').querySelector('.pkg-attr-line-total').textContent = formatCurrency(lineTotal);
             }
             updatePkgTotalPreview();
@@ -5500,6 +5694,13 @@
         });
 
         // Remove instance buttons
+        content.querySelectorAll('.pkg-attr-hidden-check').forEach(cb => {
+          cb.addEventListener('change', (e) => {
+            const idx = parseInt(e.target.dataset.idx);
+            attributeInstances[idx].hidden = e.target.checked;
+          });
+        });
+
         content.querySelectorAll('.pkg-remove-instance').forEach(btn => {
           btn.addEventListener('click', (e) => {
             const idx = parseInt(e.target.closest('.pkg-remove-instance').dataset.idx);
@@ -5512,7 +5713,7 @@
         content.querySelectorAll('.pkg-add-attr-btn').forEach(btn => {
           btn.addEventListener('click', (e) => {
             const attrId = e.target.closest('.pkg-add-attr-btn').dataset.attrId;
-            const attr = pricingAttributes.find(a => a.id === attrId);
+            const attr = pkgItemAttrs.find(a => a.id === attrId) || pricingAttributes.find(a => a.id === attrId);
             if (!attr) return;
             const options = (attr.options || []).sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
 
@@ -5670,7 +5871,7 @@
                     <button type="button" class="btn btn-secondary btn-sm" id="pkg-refresh-no">Cancel</button>
                   </span>
                 </span>
-                <span class="badge badge-info" style="font-size: 0.7rem;">Hidden from customer</span>
+                <span class="text-muted text-sm">Customers see option names, not prices</span>
               </div>
             </div>
             <div id="pkg-attr-instances"></div>
@@ -5759,7 +5960,7 @@
             const optPricingType = selectedOpt.pricing_type || 'each';
             const isSqft = catPricingType === 'sqft' || optPricingType === 'sqft';
             const qty = isSqft ? ((inst.width || 0) * (inst.height || 0)) / 144 : inst.quantity;
-            const lineTotal = calculateAttributeLineTotalWithPrice(effectiveUnitPrice, optPricingType, qty, basePriceVal);
+            const lineTotal = calculateAttributeLineTotalWithPrice(effectiveUnitPrice, optPricingType, qty, getPercentageBase(attributeInstances, basePriceVal));
             attributeTotal += lineTotal;
             const selEntry = {
               attribute_id: inst.attrId,
@@ -5770,14 +5971,15 @@
               pricing_type: selectedOpt.pricing_type || 'each',
               catalog_pricing_type: catPricingType,
               quantity: qty,
-              line_total: lineTotal
+              line_total: lineTotal,
+              counts_as_base_price: !!attr.counts_as_base_price
             };
             if (isSqft) {
               selEntry.width = inst.width || 0;
               selEntry.height = inst.height || 0;
             }
             const attrObj = pricingAttributes.find(a => a.id === inst.attrId);
-            if (attrObj?.is_public) {
+            if (attrObj?.is_public && !inst.hidden) {
               selEntry.is_public = true;
               selEntry.available_options = (attrObj.options || [])
                 .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0))
@@ -5788,6 +5990,7 @@
                   pricing_type: opt.pricing_type || 'each'
                 }));
             }
+            if (inst.hidden) selEntry.hidden = true;
             selections.push(selEntry);
           }
         });
