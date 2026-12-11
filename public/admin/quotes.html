@@ -226,7 +226,7 @@
         
         const row = createElement('tr');
         row.innerHTML = `
-          <td><a href="/admin/quote-detail.html?id=${quote.id}" style="color: var(--color-primary); font-weight: 600;">${quote.quote_number}</a></td>
+          <td><a href="/admin/quote-builder.html?id=${quote.id}" style="color: var(--color-primary); font-weight: 600;">${quote.quote_number}</a></td>
           <td>
             <div>${quote.customers?.name || '—'}</div>
             <div class="text-sm text-muted">${quote.customers?.email || ''}</div>
