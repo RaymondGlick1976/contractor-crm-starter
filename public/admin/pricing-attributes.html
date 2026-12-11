@@ -30,6 +30,9 @@
       align-items: center;
       justify-content: space-between;
     }
+    .attr-name-link { color: inherit; text-decoration: none; cursor: pointer; }
+    .attr-name-link:hover { text-decoration: underline; color: var(--color-primary, #3d5a1e); }
+    #vars-win-list { max-height: 60vh; overflow-y: auto; }
     .attribute-title { font-weight: 600; color: var(--color-text); }
     .attribute-toggle {
       display: flex;
@@ -565,7 +568,7 @@
                    onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleAttributeCard('${attr.id}'); }">
                 <svg class="attribute-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
                 <div>
-                  <div class="attribute-title">${highlight(attr.name)}<span class="pricing-type-badge">${countLabel}</span>${attr.is_archived ? '<span class="pricing-type-badge">Archived</span>' : ''}</div>
+                  <div class="attribute-title"><a class="attr-name-link" href="#" title="Open this attribute's variables in a larger window" onclick="event.preventDefault(); event.stopPropagation(); openVariablesWindow('${attr.id}')">${highlight(attr.name)}</a><span class="pricing-type-badge">${countLabel}</span>${attr.is_archived ? '<span class="pricing-type-badge">Archived</span>' : ''}</div>
                   ${attr.description ? `<div class="attribute-description">${escapeHtml(attr.description)}</div>` : ''}
                   ${usageCount > 0 ? `<div class="attribute-description">Used in ${usageCount} catalog item(s)</div>` : ''}
                 </div>
@@ -1120,6 +1123,65 @@
     function addTierRow() {
       document.getElementById('opt-tiers-list').insertAdjacentHTML('beforeend', tierRowHtml({}));
     }
+
+    // Larger window for one attribute's variables (opened by clicking the attribute name)
+    let varsWinAttrId = null;
+    let varsWinOverlay = null;
+    function openVariablesWindow(attrId) {
+      const attr = attributes.find(a => a.id === attrId);
+      if (!attr) return;
+      varsWinAttrId = attrId;
+      const content = `<div id="vars-win">
+        <input type="search" class="form-input" id="vars-win-search" placeholder="Search these variables..." style="margin-bottom:var(--space-md);">
+        <div id="vars-win-list"></div>
+        <div id="vars-win-actions" style="margin-top:var(--space-md);display:flex;gap:var(--space-sm);flex-wrap:wrap;"></div>
+      </div>`;
+      const footer = createElement('div', { className: 'btn-group' });
+      const editBtn = createElement('button', { type: 'button', className: 'btn btn-secondary', textContent: 'Edit attribute settings' });
+      const closeBtn = createElement('button', { type: 'button', className: 'btn btn-primary', textContent: 'Done' });
+      footer.appendChild(editBtn);
+      footer.appendChild(closeBtn);
+      const overlay = createModal({ title: attr.name, content, footer, size: 'xl', onClose: () => { if (varsWinOverlay === overlay) { varsWinOverlay = null; varsWinAttrId = null; } } });
+      varsWinOverlay = overlay;
+      closeBtn.addEventListener('click', () => closeModal(overlay));
+      editBtn.addEventListener('click', () => showAttributeModal(attrId));
+      overlay.querySelector('#vars-win-search').addEventListener('input', refreshVariablesWindow);
+      refreshVariablesWindow();
+    }
+    function refreshVariablesWindow() {
+      if (!varsWinOverlay || !varsWinOverlay.isConnected) return;
+      const attr = attributes.find(a => a.id === varsWinAttrId);
+      const list = varsWinOverlay.querySelector('#vars-win-list');
+      if (!attr || !list) return;
+      const q = (varsWinOverlay.querySelector('#vars-win-search').value || '').trim().toLowerCase();
+      const rows = (attr.options || []).filter(o => !q || String(o.name || '').toLowerCase().includes(q) || String(o.description || '').toLowerCase().includes(q));
+      const partial = rows.length !== (attr.options || []).length;
+      const idOf = o => attr.options.indexOf(o);
+      list.innerHTML = rows.length ? rows.map(opt => `
+        <div class="option-item">
+          <div class="option-info">
+            <span class="option-name ${opt.is_default ? 'is-default' : ''}">${escapeHtml(opt.name)}</span>
+            ${opt.description ? `<span class="option-description">${escapeHtml(opt.description)}</span>` : ''}
+            <span class="pricing-type-badge">${formatPrice(opt)}</span>
+          </div>
+          <div class="option-actions">
+            <button class="btn btn-ghost btn-sm" onclick="moveOption('${attr.id}', '${opt.id}', -1)" title="${partial ? 'Clear the search to reorder' : 'Move up'}" ${partial || idOf(opt) === 0 ? 'disabled' : ''}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="18 15 12 9 6 15"/></svg></button>
+            <button class="btn btn-ghost btn-sm" onclick="moveOption('${attr.id}', '${opt.id}', 1)" title="${partial ? 'Clear the search to reorder' : 'Move down'}" ${partial || idOf(opt) === attr.options.length - 1 ? 'disabled' : ''}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></button>
+            <button class="btn btn-ghost btn-sm" onclick="copyOption('${attr.id}', '${opt.id}', false)" title="Copy"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg></button>
+            <button class="btn btn-ghost btn-sm" onclick="copyOption('${attr.id}', '${opt.id}', true)" title="Move (cut)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg></button>
+            <button class="btn btn-ghost btn-sm" onclick="showOptionModal('${attr.id}', '${opt.id}')" title="Edit"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+            <button class="btn btn-ghost btn-sm" onclick="deleteOption('${opt.id}')" title="Delete"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg></button>
+          </div>
+        </div>`).join('') : '<div class="no-options">No variables found.</div>';
+      varsWinOverlay.querySelector('#vars-win-actions').innerHTML =
+        (typeof clipboardOption !== 'undefined' && clipboardOption ? `<button class="add-option-btn" onclick="pasteOption('${attr.id}')">Paste "${escapeHtml(clipboardOption.name)}"${clipboardOption.move ? ' (move)' : ''}</button>` : '') +
+        `<button class="add-option-btn" onclick="showOptionModal('${attr.id}')">+ Add Variable</button>`;
+    }
+    // Keep the window in step with every change made through the page
+    (function () {
+      const original = renderAttributes;
+      renderAttributes = function () { const r = original.apply(this, arguments); refreshVariablesWindow(); return r; };
+    })();
 
     async function saveOption(attributeId, optionId, modal) {
       const name = $('#opt-name').value.trim();
