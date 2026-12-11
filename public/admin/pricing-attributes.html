@@ -21,6 +21,7 @@
       overflow: hidden;
     }
     .attribute-card.inactive { opacity: 0.6; }
+    .attribute-card.archived { opacity: 0.5; border-style: dashed; }
     .attribute-header {
       padding: var(--space-md) var(--space-lg);
       background: var(--color-bg);
@@ -189,6 +190,10 @@
           <input type="text" id="attribute-search" class="form-input" placeholder="Search attributes and variables…" autocomplete="off" aria-label="Search attributes and variables">
           <button type="button" id="attribute-search-clear" class="attribute-search-clear" title="Clear search" aria-label="Clear search" style="display: none;">&times;</button>
         </div>
+        <label class="form-check" style="margin-bottom: var(--space-sm);">
+          <input type="checkbox" id="show-archived" onchange="setShowArchived(this.checked)">
+          <span class="form-check-label">Show archived</span>
+        </label>
         <div id="search-status" class="search-status" aria-live="polite"></div>
 
         <p class="text-muted mb-lg">
@@ -453,10 +458,14 @@
     // Which attributes (and which of their variables) to show for the current search.
     // No search -> everything. Search -> only attributes whose name matches (all of their
     // variables are shown) or that have matching variables (only those rows are shown).
+    let showArchived = false;
+    function setShowArchived(on) { showArchived = !!on; renderAttributes(); }
+
     function getVisibleAttributes() {
-      if (!searchQuery) return attributes.map(attr => ({ attr, rows: attr.options }));
+      const pool = attributes.filter(a => showArchived || !a.is_archived);
+      if (!searchQuery) return pool.map(attr => ({ attr, rows: attr.options }));
       const visible = [];
-      attributes.forEach(attr => {
+      pool.forEach(attr => {
         const nameMatches = (attr.name || '').toLowerCase().includes(searchQuery);
         const matchingRows = attr.options.filter(o => (o.name || '').toLowerCase().includes(searchQuery));
         if (nameMatches) visible.push({ attr, rows: attr.options });
@@ -549,14 +558,14 @@
           : '<div class="no-options">No variables yet. Add variables below.</div>';
         
         return `
-          <div class="attribute-card ${attr.is_active ? '' : 'inactive'} ${open ? 'open' : ''}">
+          <div class="attribute-card ${attr.is_active ? '' : 'inactive'} ${attr.is_archived ? 'archived' : ''} ${open ? 'open' : ''}">
             <div class="attribute-header">
               <div class="attribute-toggle" role="button" tabindex="0" aria-expanded="${open}"
                    onclick="toggleAttributeCard('${attr.id}')"
                    onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleAttributeCard('${attr.id}'); }">
                 <svg class="attribute-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
                 <div>
-                  <div class="attribute-title">${highlight(attr.name)}<span class="pricing-type-badge">${countLabel}</span></div>
+                  <div class="attribute-title">${highlight(attr.name)}<span class="pricing-type-badge">${countLabel}</span>${attr.is_archived ? '<span class="pricing-type-badge">Archived</span>' : ''}</div>
                   ${attr.description ? `<div class="attribute-description">${escapeHtml(attr.description)}</div>` : ''}
                   ${usageCount > 0 ? `<div class="attribute-description">Used in ${usageCount} catalog item(s)</div>` : ''}
                 </div>
@@ -571,6 +580,9 @@
                 </button>
                 <button class="btn btn-ghost btn-sm" onclick="showAttributeModal('${attr.id}')" title="Edit">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                </button>
+                <button class="btn btn-ghost btn-sm" onclick="archiveAttribute('${attr.id}', ${attr.is_archived ? 'false' : 'true'})" title="${attr.is_archived ? 'Restore' : 'Archive (hide without deleting)'}">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg>
                 </button>
                 <button class="btn btn-ghost btn-sm" onclick="deleteAttribute('${attr.id}')" title="Delete">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>
@@ -862,6 +874,19 @@
       }
     }
     
+    async function archiveAttribute(attributeId, archive) {
+      try {
+        const supabase = await app.waitForSupabase();
+        const { error } = await supabase.from('pricing_attributes').update({ is_archived: archive }).eq('id', attributeId);
+        if (error) throw error;
+        showToast(archive ? 'Attribute archived' : 'Attribute restored', 'success');
+        await loadAttributes();
+      } catch (err) {
+        console.error('Error archiving attribute:', err);
+        showToast('Failed to ' + (archive ? 'archive' : 'restore') + ' attribute', 'error');
+      }
+    }
+
     async function deleteAttribute(attributeId) {
       const usageCount = getUsageCount(attributeId);
       const message = usageCount > 0 

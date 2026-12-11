@@ -181,6 +181,13 @@
       white-space: nowrap;
     }
 
+    .tree-item.archived { opacity: 0.55; font-style: italic; }
+    .tree-item .archived-badge {
+      font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.04em;
+      color: var(--color-text-muted); border: 1px solid var(--color-border);
+      border-radius: 4px; padding: 0 4px; flex-shrink: 0; font-style: normal;
+    }
+
     .tree-item .item-price {
       font-size: 0.75rem;
       color: var(--color-text-muted);
@@ -523,6 +530,10 @@
           </div>
           <div class="library-search">
             <input type="text" id="tree-search" class="form-input" placeholder="Search...">
+            <label class="form-check" style="margin: 6px 0 0; font-size: 0.8rem;">
+              <input type="checkbox" id="show-archived">
+              <span class="form-check-label">Show archived</span>
+            </label>
           </div>
           <div class="library-tree-container" id="tree-container"></div>
           <div class="sidebar-add-row" id="sidebar-actions">
@@ -559,6 +570,7 @@
     let selectedItemId = null;
     let selectedAssemblyId = null;
     let searchQuery = '';
+    let showArchived = false;
 
     // ── SVG helpers ──
     const CHEVRON_SVG = '<svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>';
@@ -666,6 +678,11 @@
       renderTree();
     }, 200));
 
+    $('#show-archived').addEventListener('change', (e) => {
+      showArchived = e.target.checked;
+      renderTree();
+    });
+
     // ── Tree Rendering ──
     function renderTree() {
       const container = $('#tree-container');
@@ -680,7 +697,7 @@
 
     function renderItemsTree(container) {
       const libFolders = folders.filter(f => f.library_id === currentLibraryId && !f.parent_id);
-      const libItems = items.filter(i => i.library_id === currentLibraryId);
+      const libItems = items.filter(i => i.library_id === currentLibraryId && (showArchived || !i.is_archived));
 
       // Filter by search
       let visibleItems = libItems;
@@ -721,7 +738,7 @@
     }
 
     function renderFolder(folder, visibleItemIds) {
-      const folderItems = items.filter(i => i.folder_id === folder.id);
+      const folderItems = items.filter(i => i.folder_id === folder.id && (showArchived || !i.is_archived));
       const visibleFolderItems = folderItems.filter(i => visibleItemIds.has(i.id));
 
       // Get subfolders
@@ -774,10 +791,11 @@
 
     function renderTreeItem(item) {
       const el = createElement('div', {
-        className: 'tree-item' + (item.id === selectedItemId ? ' active' : ''),
+        className: 'tree-item' + (item.id === selectedItemId ? ' active' : '') + (item.is_archived ? ' archived' : ''),
         dataset: { id: item.id }
       });
       el.appendChild(createElement('span', { className: 'item-name', textContent: item.name }));
+      if (item.is_archived) el.appendChild(createElement('span', { className: 'archived-badge', textContent: 'Archived' }));
       if (item.default_price) {
         el.appendChild(createElement('span', { className: 'item-price', textContent: formatCurrency(item.default_price) }));
       }
@@ -935,7 +953,7 @@
         <div class="detail-section">
           <div class="detail-section-title">Pricing Attributes</div>
           <div style="display: grid; gap: var(--space-xs); max-height: 220px; overflow-y: auto; padding: var(--space-sm); border: 1px solid var(--color-border); border-radius: var(--radius-md);">
-            ${pricingAttributes.map(attr => {
+            ${pricingAttributes.filter(attr => !attr.is_archived || itemAttrs.some(a => a.attribute_id === attr.id)).map(attr => {
               const mapping = itemAttrs.find(a => a.attribute_id === attr.id);
               const isChecked = !!mapping;
               const pType = mapping?.pricing_type || 'each';
@@ -988,6 +1006,7 @@
         <div class="detail-actions">
           <button class="btn btn-primary" id="detail-save-btn">Save</button>
           <button class="btn btn-secondary" id="detail-copy-btn">Duplicate</button>
+          <button class="btn btn-secondary" id="detail-archive-btn" title="Hide from the library and quotes without deleting">${item.is_archived ? 'Restore' : 'Archive'}</button>
           <button class="btn btn-ghost" id="detail-delete-btn" style="margin-left: auto; color: var(--color-danger);">Delete</button>
         </div>
       `;
@@ -1005,6 +1024,7 @@
       // Wire save
       $('#detail-save-btn').addEventListener('click', () => saveItemDetail(item.id));
       $('#detail-copy-btn').addEventListener('click', () => copyItem(item.id));
+      $('#detail-archive-btn').addEventListener('click', () => archiveItem(item.id, !item.is_archived));
       $('#detail-delete-btn').addEventListener('click', () => deleteItem(item.id));
     }
 
@@ -1119,6 +1139,19 @@
         selectItem(newItem.id);
       } catch (err) {
         showToast('Failed to duplicate: ' + err.message, 'error');
+      }
+    }
+
+    async function archiveItem(id, archive) {
+      try {
+        const supabase = await app.waitForSupabase();
+        const { error } = await supabase.from('items_catalog').update({ is_archived: archive }).eq('id', id);
+        if (error) throw error;
+        showToast(archive ? 'Item archived' : 'Item restored', 'success');
+        if (archive && !showArchived) { selectedItemId = null; renderEmptyDetail(); }
+        await loadAll();
+      } catch (err) {
+        showToast('Failed to ' + (archive ? 'archive' : 'restore') + ': ' + err.message, 'error');
       }
     }
 
@@ -1239,7 +1272,7 @@
 
     function showAssemblyItemPicker(assemblyId) {
       const existingIds = new Set(assemblyItems.filter(ai => ai.assembly_id === assemblyId).map(ai => ai.catalog_item_id));
-      const available = items.filter(i => i.is_active && !existingIds.has(i.id));
+      const available = items.filter(i => i.is_active && !i.is_archived && !existingIds.has(i.id));
 
       const content = createElement('div');
       const search = createElement('input', { type: 'text', className: 'form-input mb-md', placeholder: 'Search items...' });
@@ -1501,6 +1534,7 @@
     function showItemMenu(e, item) {
       showCtxMenu(e.clientX, e.clientY, [
         { label: 'Duplicate', action: () => copyItem(item.id) },
+        { label: item.is_archived ? 'Restore' : 'Archive', action: () => archiveItem(item.id, !item.is_archived) },
         { label: 'Delete', action: () => deleteItem(item.id), danger: true }
       ]);
     }

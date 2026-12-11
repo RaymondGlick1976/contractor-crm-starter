@@ -1271,7 +1271,7 @@
             supabase.from('assemblies').select('*').eq('is_active', true).order('sort_order, name'),
             supabase.from('assembly_items').select('*').order('sort_order')
           ]);
-          catalogItems = catRes.data || [];
+          catalogItems = (catRes.data || []).filter(i => !i.is_archived);
           catalogFolders = folderRes.data || [];
           catalogAssemblies = asmRes.data || [];
           catalogAssemblyItems = asmItemRes.data || [];
@@ -1286,7 +1286,7 @@
             .select('*, options:pricing_attribute_options(*)')
             .eq('is_active', true)
             .order('sort_order, name');
-          pricingAttributes = attrsData || [];
+          pricingAttributes = (attrsData || []).filter(a => !a.is_archived);
           
           // Load catalog item -> attribute mappings
           const { data: mappingsData } = await supabase
