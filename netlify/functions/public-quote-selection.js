@@ -245,12 +245,23 @@ exports.handler = async (event) => {
 
       // Recalculate line_total for this attribute
       if (sel.pricing_type === 'percentage') {
-        sel.line_total = basePrice * (sel.unit_price / 100);
+        sel.line_total = 0; // figured below, once the base is known
       } else if (sel.catalog_pricing_type === 'sqft' && sel.width && sel.height) {
         sel.line_total = sel.unit_price * ((sel.width * sel.height) / 144);
       } else {
         sel.line_total = sel.unit_price * (sel.quantity || 1);
       }
+
+      // Percentage options are figured on the base price plus any option whose
+      // attribute counts as base price (e.g. a building's size), so refresh them all.
+      const percentBase = (parseFloat(basePrice) || 0) + attrSelections
+        .filter(s => s.counts_as_base_price && s.pricing_type !== 'percentage')
+        .reduce((sum, s) => sum + (parseFloat(s.line_total) || 0), 0);
+      attrSelections.forEach(s => {
+        if (s.pricing_type === 'percentage') {
+          s.line_total = percentBase * ((parseFloat(s.unit_price) || 0) / 100);
+        }
+      });
 
       // Recalculate item price
       const newAttrTotal = attrSelections.reduce((sum, s) => sum + (parseFloat(s.line_total) || 0), 0);

@@ -710,6 +710,13 @@
             </label>
           </div>
           <div class="form-group">
+            <label class="form-check">
+              <input type="checkbox" id="attr-counts-as-base" ${attr?.counts_as_base_price ? 'checked' : ''}>
+              <span>Counts as base price</span>
+            </label>
+            <small class="text-muted">Turn on for attributes that set an item's main price, like a building size. Percentage options (e.g. 5% of base) are then figured on the base price plus this attribute's price.</small>
+          </div>
+          <div class="form-group">
             <label class="form-label">Default Markup % <span class="text-muted">(optional)</span></label>
             <div class="input-with-prefix">
               <span class="input-prefix">%</span>
@@ -749,7 +756,8 @@
         const existingAttr = attributeId ? attributes.find(a => a.id === attributeId) : null;
         const defaultMarkupVal = $('#attr-default-markup').value;
         const defaultMarkup = defaultMarkupVal !== '' ? parseFloat(defaultMarkupVal) : null;
-        const data = { name, description: description || null, is_active: isActive, is_public: existingAttr?.is_public || false, default_markup_percentage: defaultMarkup };
+        const countsAsBase = !!$('#attr-counts-as-base')?.checked;
+        const data = { name, description: description || null, is_active: isActive, is_public: existingAttr?.is_public || false, default_markup_percentage: defaultMarkup, counts_as_base_price: countsAsBase };
 
         let error;
         if (attributeId) {
@@ -849,7 +857,8 @@
           description: attr.description || null,
           is_active: attr.is_active,
           is_public: attr.is_public || false,
-          default_markup_percentage: attr.default_markup_percentage ?? null
+          default_markup_percentage: attr.default_markup_percentage ?? null,
+          counts_as_base_price: attr.counts_as_base_price || false
         };
         
         const { data: newAttr, error: attrError } = await supabase

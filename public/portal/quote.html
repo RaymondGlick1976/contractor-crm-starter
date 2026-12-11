@@ -2253,8 +2253,17 @@
               content.appendChild(selectorDiv);
             });
           }
+          // Show the rest of the chosen options (e.g. building size, windows) as read-only lines
+          attrSelections
+            .filter(sel => sel.option_name && !sel.hidden && !publicAttrs.includes(sel))
+            .forEach(sel => {
+              content.appendChild(createElement('div', {
+                className: 'attribute-readonly',
+                textContent: formatAttributeSelection(sel)
+              }));
+            });
         } else {
-          const readonlyAttrs = attrSelections.filter(sel => sel.option_name);
+          const readonlyAttrs = attrSelections.filter(sel => sel.option_name && !sel.hidden);
           // Strip attribute option listings from details text when showing readonly selections
           let cleanDetails = item.details || '';
           if (readonlyAttrs.length > 0) {
@@ -2270,7 +2279,7 @@
           readonlyAttrs.forEach(sel => {
             content.appendChild(createElement('div', {
               className: 'attribute-readonly',
-              textContent: sel.attribute_name + ': ' + sel.option_name
+              textContent: formatAttributeSelection(sel)
             }));
           });
         }
@@ -2330,6 +2339,22 @@
       }
     }
     
+    // "Windows: 3x3 Vinyl × 2", "Interior Wall Framing: 2x4 (24 lin. ft.)"
+    function formatAttributeSelection(sel) {
+      let text = sel.attribute_name + ': ' + sel.option_name;
+      const qty = parseFloat(sel.quantity) || 0;
+      const pricingType = sel.pricing_type || 'each';
+      if (pricingType === 'percentage') return text;
+      if (sel.catalog_pricing_type === 'sqft' || pricingType === 'sqft') {
+        if (qty > 0) text += ` (${+qty.toFixed(2)} sq. ft.)`;
+      } else if (pricingType === 'linft') {
+        if (qty > 0) text += ` (${+qty.toFixed(2)} lin. ft.)`;
+      } else if (qty > 1) {
+        text += ` × ${+qty.toFixed(2)}`;
+      }
+      return text;
+    }
+
     function calculateAttributeLineTotal(unitPrice, pricingType, quantity, basePrice, sel) {
       if (pricingType === 'percentage') return basePrice * (unitPrice / 100);
       // For sqft attributes, use (width * height) / 144 instead of quantity
@@ -2366,6 +2391,17 @@
       }
       sel.pricing_type = newOption.pricing_type;
       sel.line_total = calculateAttributeLineTotal(sel.unit_price, sel.pricing_type, sel.quantity || 1, basePrice, sel);
+
+      // Percentage options are figured on the base price plus any option whose
+      // attribute counts as base price (e.g. a building's size), so refresh them all.
+      const percentBase = (parseFloat(basePrice) || 0) + attrSelections
+        .filter(s => s.counts_as_base_price && s.pricing_type !== 'percentage')
+        .reduce((sum, s) => sum + (parseFloat(s.line_total) || 0), 0);
+      attrSelections.forEach(s => {
+        if (s.pricing_type === 'percentage') {
+          s.line_total = percentBase * ((parseFloat(s.unit_price) || 0) / 100);
+        }
+      });
 
       // Recalculate item price
       const newAttrTotal = attrSelections.reduce((sum, s) => sum + (parseFloat(s.line_total) || 0), 0);
@@ -2437,6 +2473,8 @@
                     </svg>
                   </span>` : ''}
                   ${item.description ? `<div class="package-item-desc">${item.description}</div>` : ''}
+                  ${(item.attribute_selections || []).filter(sel => !sel.hidden).map(sel =>
+                    `<div class="package-item-desc">${formatAttributeSelection(sel)}</div>`).join('')}
                 </div>
                 <div class="package-item-price">
                   ${item.is_included ? formatCurrency(item.price * item.quantity) : ''}

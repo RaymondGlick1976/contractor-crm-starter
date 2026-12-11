@@ -872,7 +872,8 @@
             </div>
             <div class="form-group">
               <label class="form-label">Category</label>
-              <input type="text" class="form-input" id="detail-category" value="${escapeHtml(item.category || '')}" placeholder="Category label">
+              <input type="text" class="form-input" id="detail-category" value="${escapeHtml(item.category || '')}" placeholder="Category label" autocomplete="off" list="detail-category-list">
+              <datalist id="detail-category-list">${[...new Set(['Retail', 'Wholesale'].concat(items.map(i => (i.category || '').trim())).filter(Boolean))].sort().map(c => `<option value="${escapeHtml(c)}">`).join('')}</datalist>
             </div>
           </div>
         </div>
@@ -947,6 +948,8 @@
                 <select name="detail-attr-pricing-${attr.id}" class="form-select" style="width: auto; font-size: 0.75rem; padding: 2px 4px; height: auto;">
                   <option value="each" ${pType === 'each' ? 'selected' : ''}>Each</option>
                   <option value="sqft" ${pType === 'sqft' ? 'selected' : ''}>Square Feet (per Sq. Ft.)</option>
+                  <option value="linft" ${pType === 'linft' ? 'selected' : ''}>Linear Feet (per Lin. Ft.)</option>
+                  <option value="percentage" ${pType === 'percentage' ? 'selected' : ''}>Percentage (% of base)</option>
                 </select>
               </div>`;
             }).join('')}
