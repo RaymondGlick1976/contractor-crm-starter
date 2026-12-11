@@ -167,6 +167,7 @@
       <header class="app-header">
         <h2>Pricing Attributes</h2>
         <div style="display: flex; gap: var(--space-sm);">
+          <button class="btn btn-secondary" id="toggle-all-btn" type="button" onclick="toggleAllAttributeCards()">Expand All</button>
           <button class="btn btn-secondary" id="price-types-btn">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>
@@ -214,7 +215,16 @@
   <script src="/js/utils.js"></script>
   <script>
     let attributes = [];
-    let expandedAttrs = new Set();   // attribute ids whose card is open (cards start collapsed)
+    // Attribute ids whose card is open (cards start collapsed). Remembered in this browser.
+    const EXPANDED_KEY = 'pricing_attrs_expanded';
+    let expandedAttrs = new Set();
+    try {
+      const saved = JSON.parse(localStorage.getItem(EXPANDED_KEY) || '[]');
+      if (Array.isArray(saved)) expandedAttrs = new Set(saved);
+    } catch (e) { /* storage unavailable or unreadable: start collapsed */ }
+    function saveExpanded() {
+      try { localStorage.setItem(EXPANDED_KEY, JSON.stringify([...expandedAttrs])); } catch (e) { /* ignore */ }
+    }
     let searchQuery = '';            // trimmed + lowercased; '' means no search
     let searchClosed = new Set();    // while searching: matching cards the user closed by hand
     let catalogUsage = [];
@@ -396,6 +406,11 @@
       attributes.forEach(attr => {
         attr.options = (attr.options || []).sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
       });
+      const knownIds = new Set(attributes.map(a => a.id));
+      if ([...expandedAttrs].some(id => !knownIds.has(id))) {
+        expandedAttrs = new Set([...expandedAttrs].filter(id => knownIds.has(id)));
+        saveExpanded();
+      }
       
       renderAttributes();
     }
@@ -485,6 +500,7 @@
 
       const visible = getVisibleAttributes();
       updateSearchUi(visible);
+      updateToggleAllButton(visible);
       if (visible.length === 0) {
         container.innerHTML = `<div class="no-results">No attributes or variables match “${escapeHtml($('#attribute-search').value.trim())}”.</div>`;
         return;
@@ -579,12 +595,36 @@
       const set = searchQuery ? searchClosed : expandedAttrs;
       const wasOpen = searchQuery ? !searchClosed.has(attributeId) : expandedAttrs.has(attributeId);
       if (searchQuery ? wasOpen : !wasOpen) set.add(attributeId); else set.delete(attributeId);
+      if (!searchQuery) saveExpanded();
       renderAttributes();
+    }
+
+    // Expand All / Collapse All for the cards on screen (all of them, or the matches while searching)
+    function toggleAllAttributeCards() {
+      const visibleIds = getVisibleAttributes().map(v => v.attr.id);
+      if (visibleIds.length === 0) return;
+      const allOpen = visibleIds.every(id => searchQuery ? !searchClosed.has(id) : expandedAttrs.has(id));
+      if (searchQuery) {
+        visibleIds.forEach(id => { if (allOpen) searchClosed.add(id); else searchClosed.delete(id); });
+      } else {
+        visibleIds.forEach(id => { if (allOpen) expandedAttrs.delete(id); else expandedAttrs.add(id); });
+        saveExpanded();
+      }
+      renderAttributes();
+    }
+
+    function updateToggleAllButton(visible) {
+      const btn = $('#toggle-all-btn');
+      if (!btn) return;
+      btn.disabled = visible.length === 0;
+      const allOpen = visible.length > 0 && visible.every(v => searchQuery ? !searchClosed.has(v.attr.id) : expandedAttrs.has(v.attr.id));
+      btn.textContent = allOpen ? 'Collapse All' : 'Expand All';
     }
 
     // "Variables" button: open the card and the Add Variable window together
     function openCardAndAddVariable(attributeId) {
       expandedAttrs.add(attributeId);
+      saveExpanded();
       searchClosed.delete(attributeId);
       renderAttributes();
       showOptionModal(attributeId);
