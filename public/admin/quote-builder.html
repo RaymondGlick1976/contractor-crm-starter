@@ -402,6 +402,40 @@
       padding-top: var(--space-md);
     }
 
+      /* Library item picker laid out like the Custom Library: folders with item rows */
+    .picker-tree {
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-md);
+      max-height: 55vh;
+      overflow-y: auto;
+    }
+    .picker-folder {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 12px;
+      font-weight: 600;
+      cursor: pointer;
+      background: var(--color-bg-soft, #f7f8fa);
+      border-top: 1px solid var(--color-border);
+      user-select: none;
+    }
+    .picker-tree > .picker-folder:first-child { border-top: none; }
+    .picker-folder .chev { width: 12px; color: var(--color-text-muted); transition: transform var(--transition-fast); }
+    .picker-folder.open .chev { transform: rotate(90deg); }
+    .picker-folder .count { color: var(--color-text-muted); font-weight: 400; font-size: 0.8rem; }
+    .picker-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 12px 7px 32px;
+      cursor: pointer;
+      border-top: 1px solid var(--color-border-light, #eef0f3);
+    }
+    .picker-row:hover { background: var(--color-bg); }
+    .picker-row.selected { background: rgba(30, 58, 95, 0.07); }
+    .picker-row input { pointer-events: none; margin: 0; }
+    .picker-row .price { margin-left: auto; color: var(--color-text-muted); font-size: 0.85rem; white-space: nowrap; }
   </style>
 </head>
 <body>
@@ -1592,11 +1626,149 @@
       
     }
     
+    let catalogLibraries = null;
+    async function loadCatalogLibraries() {
+      if (catalogLibraries) return catalogLibraries;
+      try {
+        const { data } = await supabase.from('libraries').select('*').order('sort_order').order('name');
+        catalogLibraries = data || [];
+      } catch (e) {
+        catalogLibraries = [];
+      }
+      return catalogLibraries;
+    }
+
+    // Library item picker laid out like the Custom Library: catalog dropdown, search, category,
+    // then folders that open to a list of items. Clicking a row selects it; ids go into `selected`.
+    function renderLibraryPicker(host, selected) {
+      const state = { libraryId: null, query: '', category: 'all', open: new Set() };
+      const wrap = createElement('div');
+      host.appendChild(wrap);
+
+      const topRow = createElement('div', { style: 'display: flex; gap: var(--space-sm); margin-bottom: var(--space-sm);' });
+      const libSelect = createElement('select', { className: 'form-select', style: 'max-width: 260px; display: none;' });
+      const searchInput = createElement('input', {
+        type: 'text', className: 'form-input', placeholder: 'Search items by name...', autocomplete: 'off'
+      });
+      topRow.appendChild(libSelect);
+      topRow.appendChild(searchInput);
+      wrap.appendChild(topRow);
+
+      const catRow = createElement('div', {
+        style: 'display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); margin-bottom: var(--space-sm);'
+      });
+      wrap.appendChild(catRow);
+      const tree = createElement('div', { className: 'picker-tree' });
+      wrap.appendChild(tree);
+      const countLine = createElement('div', { className: 'text-muted text-sm', style: 'margin-top: var(--space-xs);' });
+      wrap.appendChild(countLine);
+
+      const inLibrary = item => !state.libraryId || !item.library_id || item.library_id === state.libraryId;
+
+      function renderCategories() {
+        clearElement(catRow);
+        const cats = [...new Set(catalogItems.filter(inLibrary).map(i => (i.category || '').trim()).filter(Boolean))].sort();
+        if (cats.length === 0) { catRow.style.display = 'none'; return; }
+        catRow.style.display = 'flex';
+        if (state.category !== 'all' && !cats.includes(state.category)) state.category = 'all';
+        catRow.appendChild(createElement('span', { className: 'text-muted text-sm', textContent: 'Category:' }));
+        [['All', 'all']].concat(cats.map(c => [c, c])).forEach(([label, value]) => {
+          catRow.appendChild(createElement('button', {
+            type: 'button',
+            className: 'btn btn-sm ' + (state.category === value ? 'btn-primary' : 'btn-secondary'),
+            textContent: label,
+            onClick: () => { state.category = value; renderCategories(); renderTree(); }
+          }));
+        });
+      }
+
+      function makeRow(item) {
+        const row = createElement('div', { className: 'picker-row' + (selected.has(item.id) ? ' selected' : '') });
+        const check = createElement('input', { type: 'checkbox' });
+        check.checked = selected.has(item.id);
+        row.appendChild(check);
+        row.appendChild(createElement('span', { textContent: item.name }));
+        row.appendChild(createElement('span', { className: 'price', textContent: formatCurrency(item.default_price || 0) }));
+        row.addEventListener('click', () => {
+          if (selected.has(item.id)) selected.delete(item.id); else selected.add(item.id);
+          row.classList.toggle('selected', selected.has(item.id));
+          check.checked = selected.has(item.id);
+          updateCount();
+        });
+        return row;
+      }
+
+      function updateCount() {
+        countLine.textContent = selected.size ? `${selected.size} selected` : '';
+      }
+
+      function renderTree() {
+        clearElement(tree);
+        const q = state.query.trim().toLowerCase();
+        const items = catalogItems.filter(item => inLibrary(item)
+          && (!q || (item.name || '').toLowerCase().includes(q))
+          && (state.category === 'all' || (item.category || '').trim() === state.category));
+
+        const groups = catalogFolders
+          .filter(f => !state.libraryId || !f.library_id || f.library_id === state.libraryId)
+          .map(f => ({ key: f.id, name: f.name, items: items.filter(i => i.folder_id === f.id) }));
+        const known = new Set(groups.map(g => g.key));
+        groups.push({ key: '__unfiled__', name: 'Other Items', items: items.filter(i => !i.folder_id || !known.has(i.folder_id)) });
+
+        let shown = 0;
+        groups.filter(g => g.items.length > 0).forEach(g => {
+          const isOpen = q ? true : state.open.has(g.key);
+          const head = createElement('div', { className: 'picker-folder' + (isOpen ? ' open' : '') });
+          head.innerHTML = `<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>`;
+          head.appendChild(createElement('span', { textContent: g.name }));
+          head.appendChild(createElement('span', { className: 'count', textContent: `(${g.items.length})` }));
+          head.addEventListener('click', () => {
+            if (state.open.has(g.key)) state.open.delete(g.key); else state.open.add(g.key);
+            renderTree();
+          });
+          tree.appendChild(head);
+          if (isOpen) g.items.forEach(item => tree.appendChild(makeRow(item)));
+          shown += g.items.length;
+        });
+
+        if (shown === 0) {
+          tree.appendChild(createElement('div', { className: 'text-muted text-center p-xl', textContent: 'No items match.' }));
+        }
+        updateCount();
+      }
+
+      searchInput.addEventListener('input', e => { state.query = e.target.value; renderTree(); });
+      libSelect.addEventListener('change', () => {
+        state.libraryId = libSelect.value || null;
+        state.open = new Set();
+        renderCategories();
+        renderTree();
+      });
+
+      // Open every folder by default so items are one click away
+      catalogFolders.forEach(f => state.open.add(f.id));
+      state.open.add('__unfiled__');
+      renderCategories();
+      renderTree();
+
+      loadCatalogLibraries().then(libs => {
+        const used = libs;
+        if (used.length === 0) return;
+        const def = used.find(l => l.is_default && catalogItems.some(i => i.library_id === l.id))
+          || used.find(l => catalogItems.some(i => i.library_id === l.id)) || used[0];
+        libSelect.innerHTML = used.map(l => `<option value="${l.id}">${String(l.name).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))}</option>`).join('');
+        libSelect.value = def.id;
+        libSelect.style.display = used.length > 1 ? '' : 'none';
+        state.libraryId = def.id;
+        catalogFolders.forEach(f => state.open.add(f.id));
+        renderCategories();
+        renderTree();
+      });
+    }
+
     function showCatalogModal() {
       const content = createElement('div');
       let catalogTab = 'items';
-      let itemSearchQuery = '';
-      let itemFolderFilter = 'all'; // 'all' | folder.id | '__unfiled__'
 
       // Tabs
       const tabRow = createElement('div', { style: 'display:flex; border-bottom: 1px solid var(--color-border); margin-bottom: var(--space-md);' });
@@ -1639,6 +1811,7 @@
         }
       }
 
+      const pickerSelected = new Set();
       function renderItemsTab() {
         if (catalogItems.length === 0) {
           tabContent.appendChild(createElement('div', {
@@ -1647,110 +1820,7 @@
           }));
           return;
         }
-
-        // Search input
-        const searchInput = createElement('input', {
-          type: 'text',
-          className: 'form-input',
-          placeholder: 'Search items by name...',
-          value: itemSearchQuery,
-          style: 'margin-bottom: var(--space-sm);'
-        });
-
-        // Folder filter chips
-        const hasUnfiled = catalogItems.some(i => !i.folder_id);
-        const chipsRow = createElement('div', {
-          style: 'display: flex; flex-wrap: wrap; gap: var(--space-xs); margin-bottom: var(--space-md);'
-        });
-
-        function makeChip(label, value) {
-          const isActive = itemFolderFilter === value;
-          return createElement('button', {
-            className: 'btn btn-sm ' + (isActive ? 'btn-primary' : 'btn-secondary'),
-            textContent: label,
-            onClick: () => {
-              itemFolderFilter = value;
-              renderChips();
-              renderItemGrid();
-            }
-          });
-        }
-
-        function renderChips() {
-          clearElement(chipsRow);
-          chipsRow.appendChild(makeChip('All', 'all'));
-          catalogFolders.forEach(f => chipsRow.appendChild(makeChip(f.name, f.id)));
-          if (hasUnfiled) chipsRow.appendChild(makeChip('Other', '__unfiled__'));
-        }
-        renderChips();
-
-        tabContent.appendChild(searchInput);
-        tabContent.appendChild(chipsRow);
-
-        // Items container — re-rendered as filters change so search input keeps focus
-        const itemsContainer = createElement('div');
-        tabContent.appendChild(itemsContainer);
-
-        function renderItemGrid() {
-          clearElement(itemsContainer);
-          const q = itemSearchQuery.trim().toLowerCase();
-          const filtered = catalogItems.filter(item => {
-            const matchesSearch = !q || (item.name || '').toLowerCase().includes(q);
-            const matchesFolder = itemFolderFilter === 'all'
-              || (itemFolderFilter === '__unfiled__' && !item.folder_id)
-              || item.folder_id === itemFolderFilter;
-            return matchesSearch && matchesFolder;
-          });
-
-          // Group by folder
-          const byFolder = {};
-          const unfiled = [];
-          filtered.forEach(item => {
-            if (item.folder_id) {
-              if (!byFolder[item.folder_id]) byFolder[item.folder_id] = [];
-              byFolder[item.folder_id].push(item);
-            } else {
-              unfiled.push(item);
-            }
-          });
-
-          const renderedFolders = catalogFolders.filter(f => byFolder[f.id] && byFolder[f.id].length > 0);
-          renderedFolders.forEach(folder => {
-            itemsContainer.appendChild(createElement('h4', {
-              className: 'mb-md mt-lg',
-              textContent: folder.name
-            }));
-            const grid = createElement('div', { className: 'catalog-modal-grid' });
-            byFolder[folder.id].forEach(item => grid.appendChild(makeCatalogCard(item)));
-            itemsContainer.appendChild(grid);
-          });
-
-          if (unfiled.length > 0) {
-            if (renderedFolders.length > 0) {
-              itemsContainer.appendChild(createElement('h4', {
-                className: 'mb-md mt-lg',
-                textContent: 'Other Items'
-              }));
-            }
-            const grid = createElement('div', { className: 'catalog-modal-grid' });
-            unfiled.forEach(item => grid.appendChild(makeCatalogCard(item)));
-            itemsContainer.appendChild(grid);
-          }
-
-          if (filtered.length === 0) {
-            itemsContainer.appendChild(createElement('div', {
-              className: 'text-muted text-center p-xl',
-              textContent: 'No items match your filters.'
-            }));
-          }
-        }
-
-        searchInput.addEventListener('input', (e) => {
-          itemSearchQuery = e.target.value;
-          renderItemGrid();
-        });
-
-        renderItemGrid();
+        renderLibraryPicker(tabContent, pickerSelected);
       }
 
       function renderAssembliesTab() {
@@ -1831,12 +1901,7 @@
           textContent: 'Add Selected',
           onClick: () => {
             if (catalogTab === 'items') {
-              const selected = $$('.catalog-item-card.selected', modal);
-              selected.forEach(card => {
-                if (!card.dataset.id) return;
-                const item = catalogItems.find(i => i.id === card.dataset.id);
-                if (item) addLineItem(item);
-              });
+              catalogItems.filter(i => pickerSelected.has(i.id)).forEach(item => addLineItem(item));
             } else {
               // Assemblies: add all member items from selected assemblies
               const selected = $$('.catalog-item-card.selected', modal);
@@ -5103,79 +5168,9 @@
     function showPackageCatalogModal(packageIndex) {
       const content = createElement('div');
 
-      // Group by folder
-      const byFolder = {};
-      const unfiled = [];
-      catalogItems.forEach(item => {
-        if (item.folder_id) {
-          if (!byFolder[item.folder_id]) byFolder[item.folder_id] = [];
-          byFolder[item.folder_id].push(item);
-        } else {
-          unfiled.push(item);
-        }
-      });
+      const pkgSelected = new Set();
+      renderLibraryPicker(content, pkgSelected);
 
-      catalogFolders.filter(f => byFolder[f.id] && byFolder[f.id].length > 0).forEach(folder => {
-        content.appendChild(createElement('h4', {
-          className: 'mb-md mt-lg',
-          textContent: folder.name
-        }));
-
-        const grid = createElement('div', { className: 'catalog-modal-grid' });
-        byFolder[folder.id].forEach(item => {
-          const card = createElement('div', {
-            className: 'catalog-item-card',
-            dataset: { id: item.id },
-            onClick: () => card.classList.toggle('selected')
-          });
-
-          if (item.photo_url) {
-            card.appendChild(createElement('img', {
-              src: item.photo_url,
-              style: 'width: 100%; height: 80px; object-fit: cover; border-radius: 4px; margin-bottom: 8px;'
-            }));
-          }
-
-          card.appendChild(createElement('div', { className: 'font-bold', textContent: item.name }));
-          card.appendChild(createElement('div', {
-            className: 'text-sm text-muted',
-            textContent: formatCurrency(item.default_price || 0)
-          }));
-
-          grid.appendChild(card);
-        });
-        content.appendChild(grid);
-      });
-
-      // Unfiled items
-      if (unfiled.length > 0) {
-        content.appendChild(createElement('h4', {
-          className: 'mb-md mt-lg',
-          textContent: 'Other Items'
-        }));
-        const grid = createElement('div', { className: 'catalog-modal-grid' });
-        unfiled.forEach(item => {
-          const card = createElement('div', {
-            className: 'catalog-item-card',
-            dataset: { id: item.id },
-            onClick: () => card.classList.toggle('selected')
-          });
-          if (item.photo_url) {
-            card.appendChild(createElement('img', {
-              src: item.photo_url,
-              style: 'width: 100%; height: 80px; object-fit: cover; border-radius: 4px; margin-bottom: 8px;'
-            }));
-          }
-          card.appendChild(createElement('div', { className: 'font-bold', textContent: item.name }));
-          card.appendChild(createElement('div', {
-            className: 'text-sm text-muted',
-            textContent: formatCurrency(item.default_price || 0)
-          }));
-          grid.appendChild(card);
-        });
-        content.appendChild(grid);
-      }
-      
       // Add custom item option
       const hasAttrs = pricingAttributes.length > 0;
       content.appendChild(createElement('div', {
@@ -5197,9 +5192,7 @@
           className: 'btn btn-primary',
           textContent: 'Add Selected',
           onClick: () => {
-            const selected = $$('.catalog-item-card.selected', modal);
-            selected.forEach(card => {
-              const item = catalogItems.find(i => i.id === card.dataset.id);
+            catalogItems.filter(i => pkgSelected.has(i.id)).forEach(item => {
               if (item) {
                 packages[packageIndex].items.push({
                   name: item.name,
