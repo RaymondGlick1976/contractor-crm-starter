@@ -33,6 +33,20 @@
       .tc-name { font-weight: 600; color: var(--color-text); }
       .tc-time { color: var(--color-text-muted); font-size: 12px; }
       .tc-deal { font-size: 12px; background: var(--color-bg-soft, #f1f5f9); border: 1px solid var(--color-border); border-radius: 999px; padding: 1px 8px; color: var(--color-primary); text-decoration: none; }
+      .tc-reply-btn { margin-left: auto; background: none; border: none; cursor: pointer; color: var(--color-text-muted); font-size: 12px; padding: 0 4px; opacity: 0; transition: opacity .15s; }
+      .tc-msg:hover .tc-reply-btn, .tc-reply-btn:focus { opacity: 1; }
+      @media (hover: none) { .tc-reply-btn { opacity: 1; } }
+      .tc-reply-btn:hover { color: var(--color-primary); }
+      .tc-reply-btn + .tc-del { margin-left: 4px; }
+      .tc-quote { margin-top: 6px; padding: 4px 8px; border-left: 3px solid var(--color-border); background: var(--color-bg-soft, #f1f5f9); border-radius: 4px; font-size: 12px; color: var(--color-text-muted); cursor: pointer; overflow-wrap: anywhere; }
+      .tc-quote strong { color: var(--color-text); font-weight: 600; margin-right: 4px; }
+      .tc-quote:hover { background: #e8eef5; }
+      .tc-msg.tc-flash { animation: tc-flash 1.6s ease-out; }
+      @keyframes tc-flash { 0% { background: #fef9c3; } 100% { background: #fff; } }
+      .tc-replybar { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-left: 3px solid var(--color-primary); background: var(--color-bg-soft, #f1f5f9); border-radius: 4px; font-size: 12px; color: var(--color-text-muted); }
+      .tc-replybar span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .tc-replybar strong { color: var(--color-text); font-weight: 600; }
+      .tc-replybar button { background: none; border: none; cursor: pointer; color: var(--color-text-muted); font-size: 16px; line-height: 1; }
       .tc-del { margin-left: auto; background: none; border: none; cursor: pointer; color: var(--color-text-muted); font-size: 16px; line-height: 1; padding: 0 4px; }
       .tc-del:hover { color: var(--color-danger); }
       .tc-body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; margin-top: 4px; color: var(--color-text); }
@@ -162,6 +176,7 @@
     let signature = null;
     let pendingFiles = [];
     let sending = false;
+    let replyTo = null;       // { id, user_name, snippet } while composing a reply
     let destroyed = false;
     let menuItems = [];
     let menuIndex = 0;
@@ -178,6 +193,7 @@
         <div class="tc-list" style="max-height:${esc(opts.listHeight)};min-height:120px;"><div class="tc-empty">Loading…</div></div>
         <div class="tc-compose">
           <div class="tc-menu" style="display:none;"></div>
+          <div class="tc-replybar" style="display:none;"></div>
           <textarea class="form-input tc-input" placeholder="Write a note… Enter sends, Shift+Enter starts a new line"></textarea>
           <div class="tc-pending"></div>
           <div class="tc-row">
@@ -196,6 +212,7 @@
 
     const listEl = container.querySelector('.tc-list');
     const inputEl = container.querySelector('.tc-input');
+    const replyBar = container.querySelector('.tc-replybar');
     const menuEl = container.querySelector('.tc-menu');
     const pendingEl = container.querySelector('.tc-pending');
     const fileInput = container.querySelector('.tc-file-input');
@@ -316,13 +333,16 @@
         ).join('') + '</div>' : '');
         const del = (mine || canDeleteAny)
           ? `<button type="button" class="tc-del" data-del="${esc(m.id)}" title="Delete note">×</button>` : '';
+        const quote = m.reply_to && typeof m.reply_to === 'object'
+          ? `<div class="tc-quote" data-goto="${esc(m.reply_to.id || '')}" title="Go to the original note"><strong>${esc(m.reply_to.user_name || 'Unknown')}</strong>${esc(m.reply_to.snippet || '')}</div>` : '';
         return `
-          <div class="tc-msg${mine ? ' tc-mine' : ''}${mentionsMe ? ' tc-mentions-me' : ''}">
+          <div class="tc-msg${mine ? ' tc-mine' : ''}${mentionsMe ? ' tc-mentions-me' : ''}" data-msg="${esc(m.id)}">
             <div class="tc-head">
               <span class="tc-name">${esc(m.user_name || 'Unknown')}</span>
               <span class="tc-time">${esc(fmtTime(m.created_at))}</span>
-              ${dealTag}${del}
+              ${dealTag}<button type="button" class="tc-reply-btn" data-reply="${esc(m.id)}" title="Reply to this note">↩ Reply</button>${del}
             </div>
+            ${quote}
             ${m.body ? `<div class="tc-body">${renderBody(m.body, users)}</div>` : ''}
             ${filesHtml}
           </div>`;
@@ -505,6 +525,21 @@
       }
     }
 
+    function setReply(id) {
+      const m = messages.find(x => x.id === id);
+      if (!m) return;
+      const text = m.body || ((Array.isArray(m.attachments) && m.attachments.length) ? '📎 Attachment' : '');
+      replyTo = { id: m.id, user_name: m.user_name || 'Unknown', snippet: snippet(text, 140) };
+      renderReplyBar();
+      inputEl.focus();
+    }
+    function clearReply() { replyTo = null; renderReplyBar(); }
+    function renderReplyBar() {
+      if (!replyTo) { replyBar.style.display = 'none'; replyBar.innerHTML = ''; return; }
+      replyBar.style.display = 'flex';
+      replyBar.innerHTML = `<span>Replying to <strong>${esc(replyTo.user_name)}</strong>: ${esc(replyTo.snippet)}</span><button type="button" class="tc-reply-cancel" title="Cancel reply">×</button>`;
+    }
+
     async function send() {
       if (sending) return;
       if (recorder) { showToast('Stop the recording first, then send', 'error'); return; }
@@ -525,12 +560,14 @@
           attachments,
           mentions: findMentions(body, users).filter(id => id !== me.id)
         };
+        if (replyTo) row.reply_to = replyTo;   // only sent when replying, so notes still work before the reply column exists
         const { data, error } = await supabase.from('chat_messages').insert(row).select().single();
         if (error) {
           if (attachments.length) { try { await supabase.storage.from(BUCKET).remove(attachments.map(a => a.path)); } catch (e) { /* ignore */ } }
           throw error;
         }
         inputEl.value = '';
+        clearReply();
         releasePreviews(pendingFiles);
         pendingFiles = [];
         renderPending();
@@ -569,9 +606,19 @@
     listEl.addEventListener('click', e => {
       const del = e.target.closest('[data-del]');
       if (del) { remove(del.dataset.del); return; }
+      const rb = e.target.closest('[data-reply]');
+      if (rb) { setReply(rb.dataset.reply); return; }
+      const q = e.target.closest('[data-goto]');
+      if (q) {
+        const target = listEl.querySelector('[data-msg="' + q.dataset.goto.replace(/"/g, '') + '"]');
+        if (target) { target.scrollIntoView({ block: 'center', behavior: 'smooth' }); target.classList.remove('tc-flash'); void target.offsetWidth; target.classList.add('tc-flash'); }
+        else showToast('That note is further back. Load earlier notes to see it.', 'info');
+        return;
+      }
       if (e.target.closest('.tc-more')) { limit += PAGE_SIZE; refresh(); }
     });
 
+    replyBar.addEventListener('click', e => { if (e.target.closest('.tc-reply-cancel')) clearReply(); });
     inputEl.addEventListener('input', () => { menuIndex = 0; updateMenu(); });
     inputEl.addEventListener('click', updateMenu);
     inputEl.addEventListener('blur', () => setTimeout(() => { menuEl.style.display = 'none'; }, 150));
