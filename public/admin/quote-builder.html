@@ -2124,17 +2124,18 @@
       let currentBasePrice = basePrice;
 
       function renderAttributeSelectors() {
+        syncAutoQty(attributeInstances);
         const instancesHtml = attributeInstances.length > 0 ? attributeInstances.map((inst, idx) => {
           const attr = inst.attr;
           const selectedOpt = attr.options?.find(o => o.id === inst.optionId);
           const pricingType = selectedOpt?.pricing_type || 'each';
           const catPricingType = inst.catalogPricingType || attr.catalog_pricing_type || 'each';
           const isSqft = catPricingType === 'sqft' || pricingType === 'sqft';
-          const defaultUnitPrice = parseFloat(selectedOpt?.unit_price ?? selectedOpt?.flat_adjustment ?? 0);
+          const defaultUnitPrice = optDefaultPrice(selectedOpt, attributeInstances, inst);
           const effectiveUnitPrice = inst.unitPriceOverride !== null ? inst.unitPriceOverride : defaultUnitPrice;
           const showQty = selectedOpt && pricingType !== 'percentage' && !isSqft;
           const showDims = selectedOpt && isSqft && pricingType !== 'percentage';
-          const lineTotal = selectedOpt ? calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, isSqft ? ((inst.width || 0) * (inst.height || 0)) / 144 : inst.quantity, getPercentageBase(attributeInstances, currentBasePrice)) : 0;
+          const lineTotal = selectedOpt ? calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, isSqft ? ((inst.width || 0) * (inst.height || 0)) / 144 : inst.quantity, getPercentageBase(attributeInstances, currentBasePrice), inst, attributeInstances) : 0;
 
           // Grid columns: select + price + (qty OR W+H) + total
           // For sqft (showDims): select spans full width, then $/unit + W + H + Total on next row
@@ -2162,7 +2163,7 @@
                   <select class="form-select attr-select" data-idx="${idx}">
                     <option value="">-- Select --</option>
                     ${(attr.options || []).sort((a,b) => (a.sort_order || 0) - (b.sort_order || 0)).map(opt => {
-                      const optPrice = parseFloat(opt.unit_price ?? opt.flat_adjustment ?? 0);
+                      const optPrice = optDefaultPrice(opt, attributeInstances, inst);
                       const optType = opt.pricing_type || 'each';
                       let priceLabel = '';
                       if (optType === 'percentage') {
@@ -2252,6 +2253,8 @@
 
         let attributeTotal = 0;
 
+        syncAutoQty(attributeInstances);
+
         attributeInstances.forEach(inst => {
           const attr = inst.attr;
           const selectedOpt = attr.options?.find(o => o.id === inst.optionId);
@@ -2259,10 +2262,10 @@
             const pricingType = selectedOpt.pricing_type || 'each';
             const catPricingType = inst.catalogPricingType || attr.catalog_pricing_type || 'each';
             const isSqft = catPricingType === 'sqft' || pricingType === 'sqft';
-            const defaultUnitPrice = parseFloat(selectedOpt.unit_price ?? selectedOpt.flat_adjustment ?? 0);
+            const defaultUnitPrice = optDefaultPrice(selectedOpt, attributeInstances, inst);
             const effectiveUnitPrice = inst.unitPriceOverride !== null ? inst.unitPriceOverride : defaultUnitPrice;
             const qty = isSqft ? ((inst.width || 0) * (inst.height || 0)) / 144 : inst.quantity;
-            attributeTotal += calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, qty, getPercentageBase(attributeInstances, currentBasePrice));
+            attributeTotal += calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, qty, getPercentageBase(attributeInstances, currentBasePrice), inst, attributeInstances);
           }
         });
 
@@ -2302,6 +2305,7 @@
 
         // Unit price changes
         content.querySelectorAll('.attr-unit-price').forEach(inp => {
+          inp.addEventListener('change', () => renderAttributeSelectors());
           inp.addEventListener('input', (e) => {
             const idx = parseInt(e.target.dataset.idx);
             const newPrice = parseFloat(e.target.value) || 0;
@@ -2311,7 +2315,7 @@
             const selectedOpt = inst.attr.options?.find(o => o.id === inst.optionId);
             if (selectedOpt) {
               const pricingType = selectedOpt.pricing_type || 'each';
-              const lineTotal = calculateAttributeLineTotalWithPrice(newPrice, pricingType, getEffectiveQty(inst), getPercentageBase(attributeInstances, currentBasePrice));
+              const lineTotal = calculateAttributeLineTotalWithPrice(newPrice, pricingType, getEffectiveQty(inst), getPercentageBase(attributeInstances, currentBasePrice), inst, attributeInstances);
               e.target.closest('.attr-instance').querySelector('.attr-line-total').textContent = formatCurrency(lineTotal);
             }
             updateTotalPreview();
@@ -2320,17 +2324,19 @@
 
         // Quantity changes
         content.querySelectorAll('.attr-qty').forEach(inp => {
+          inp.addEventListener('change', () => { syncAutoQty(attributeInstances); renderAttributeSelectors(); });
           inp.addEventListener('input', (e) => {
             const idx = parseInt(e.target.dataset.idx);
             attributeInstances[idx].quantity = Math.round(parseFloat(e.target.value) || 0);
+            if (autoQtyFor(attributeInstances[idx], attributeInstances) !== null) attributeInstances[idx].qtyManual = true;
 
             const inst = attributeInstances[idx];
             const selectedOpt = inst.attr.options?.find(o => o.id === inst.optionId);
             if (selectedOpt) {
               const pricingType = selectedOpt.pricing_type || 'each';
-              const defaultUnitPrice = parseFloat(selectedOpt.unit_price ?? selectedOpt.flat_adjustment ?? 0);
+              const defaultUnitPrice = optDefaultPrice(selectedOpt, attributeInstances, inst);
               const effectiveUnitPrice = inst.unitPriceOverride !== null ? inst.unitPriceOverride : defaultUnitPrice;
-              const lineTotal = calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, inst.quantity, getPercentageBase(attributeInstances, currentBasePrice));
+              const lineTotal = calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, inst.quantity, getPercentageBase(attributeInstances, currentBasePrice), inst, attributeInstances);
               e.target.closest('.attr-instance').querySelector('.attr-line-total').textContent = formatCurrency(lineTotal);
             }
             updateTotalPreview();
@@ -2339,6 +2345,7 @@
 
         // Width/Height changes (sqft attributes)
         content.querySelectorAll('.attr-width, .attr-height').forEach(inp => {
+          inp.addEventListener('change', () => renderAttributeSelectors());
           inp.addEventListener('input', (e) => {
             const idx = parseInt(e.target.dataset.idx);
             const field = e.target.classList.contains('attr-width') ? 'width' : 'height';
@@ -2348,10 +2355,10 @@
             const selectedOpt = inst.attr.options?.find(o => o.id === inst.optionId);
             if (selectedOpt) {
               const pricingType = selectedOpt.pricing_type || 'each';
-              const defaultUnitPrice = parseFloat(selectedOpt.unit_price ?? selectedOpt.flat_adjustment ?? 0);
+              const defaultUnitPrice = optDefaultPrice(selectedOpt, attributeInstances, inst);
               const effectiveUnitPrice = inst.unitPriceOverride !== null ? inst.unitPriceOverride : defaultUnitPrice;
               const sqft = ((inst.width || 0) * (inst.height || 0)) / 144;
-              const lineTotal = calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, sqft, getPercentageBase(attributeInstances, currentBasePrice));
+              const lineTotal = calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, sqft, getPercentageBase(attributeInstances, currentBasePrice), inst, attributeInstances);
               e.target.closest('.attr-instance').querySelector('.attr-line-total').textContent = formatCurrency(lineTotal);
             }
             updateTotalPreview();
@@ -2465,7 +2472,7 @@
               const catalogAttr = pricingAttributes.find(a => a.id === inst.attrId);
               const catalogOpt = catalogAttr?.options?.find(o => o.id === inst.optionId);
               if (!catalogOpt) return;
-              inst.unitPriceOverride = parseFloat(catalogOpt.unit_price ?? catalogOpt.flat_adjustment ?? 0);
+              inst.unitPriceOverride = optDefaultPrice(catalogOpt, attributeInstances, inst);
             });
             refreshConfirm.style.display = 'none';
             refreshBtn.style.display = '';
@@ -2581,16 +2588,18 @@
         // Gather all attribute selections with quantities
         const selections = [];
 
+        syncAutoQty(attributeInstances);
+
         attributeInstances.forEach(inst => {
           const attr = inst.attr;
           const selectedOpt = attr.options?.find(o => o.id === inst.optionId);
           if (selectedOpt) {
-            const effectiveUnitPrice = inst.unitPriceOverride !== null ? inst.unitPriceOverride : parseFloat(selectedOpt.unit_price ?? selectedOpt.flat_adjustment ?? 0);
+            const effectiveUnitPrice = inst.unitPriceOverride !== null ? inst.unitPriceOverride : optDefaultPrice(selectedOpt, attributeInstances, inst);
             const catPricingType = inst.catalogPricingType || attr.catalog_pricing_type || 'each';
             const optPricingType = selectedOpt.pricing_type || 'each';
             const isSqft = catPricingType === 'sqft' || optPricingType === 'sqft';
             const qty = isSqft ? ((inst.width || 0) * (inst.height || 0)) / 144 : inst.quantity;
-            const lineTotal = calculateAttributeLineTotalWithPrice(effectiveUnitPrice, optPricingType, qty, getPercentageBase(attributeInstances, finalBasePrice));
+            const lineTotal = calculateAttributeLineTotalWithPrice(effectiveUnitPrice, optPricingType, qty, getPercentageBase(attributeInstances, finalBasePrice), inst, attributeInstances);
             const selEntry = {
               attribute_id: inst.attrId,
               attribute_name: inst.attrName,
@@ -2716,6 +2725,79 @@
       updateCount();
     }
 
+    function optDefaultPrice(opt, instances, inst) {
+      let base = parseFloat(opt?.unit_price ?? opt?.flat_adjustment ?? 0) || 0;
+      // Price tiers: the first tier whose "up to" covers the quantity (or sq ft) sets the unit price
+      const tiers = opt?.rules?.tiers;
+      if (inst && Array.isArray(tiers) && tiers.length) {
+        const catT = inst.catalogPricingType || inst.attr?.catalog_pricing_type || 'each';
+        const isSq = catT === 'sqft' || opt.pricing_type === 'sqft';
+        const measure = isSq ? ((inst.width || 0) * (inst.height || 0)) / 144 : (parseFloat(inst.quantity) || 0);
+        const t = tiers.find(x => measure <= x.upto) || tiers[tiers.length - 1];
+        if (t) base = t.pct ? Math.round(base * (parseFloat(t.price) || 0)) / 100 : (parseFloat(t.price) || 0);
+      }
+      return base;
+    }
+    // Line rules: percent of other lines, minimum charge, only-when-present, waive-over
+    function rawLineTotal(inst, instances) {
+      const o = inst.attr?.options?.find(x => x.id === inst.optionId);
+      if (!o) return 0;
+      const pt = o.pricing_type || 'each';
+      if (pt === 'rate' || pt === 'percentage') return 0;
+      const unit = (inst.unitPriceOverride !== null && inst.unitPriceOverride !== undefined) ? (parseFloat(inst.unitPriceOverride) || 0) : optDefaultPrice(o, instances, inst);
+      const catT = inst.catalogPricingType || inst.attr?.catalog_pricing_type || 'each';
+      const qty = (catT === 'sqft' || pt === 'sqft') ? ((inst.width || 0) * (inst.height || 0)) / 144 : (parseFloat(inst.quantity) || 0);
+      return unit * qty;
+    }
+    function applyLineRules(total, inst, instances, unitPrice) {
+      const o = inst.attr?.options?.find(x => x.id === inst.optionId);
+      const r = o?.rules;
+      if (!r || typeof r !== 'object') return total;
+      const names = arr => (arr || []).map(n => String(n).trim().toLowerCase());
+      const others = (instances || []).filter(i => i !== inst);
+      if (Array.isArray(r.only_with) && r.only_with.length) {
+        const need = names(r.only_with);
+        if (!others.some(i => need.includes(String(i.attr?.name || '').trim().toLowerCase()))) return 0;
+      }
+      if (Array.isArray(r.percent_of) && r.percent_of.length) {
+        const src = names(r.percent_of);
+        const sum = others.filter(i => src.includes(String(i.attr?.name || '').trim().toLowerCase())).reduce((s, i) => s + rawLineTotal(i, instances), 0);
+        total = sum * ((parseFloat(unitPrice) || 0) / 100);
+      }
+      if (r.min_charge > 0 && total > 0 && total < r.min_charge) total = parseFloat(r.min_charge);
+      if (r.waive_over > 0) {
+        const sum = others.reduce((s, i) => s + rawLineTotal(i, instances), 0);
+        if (sum > r.waive_over) return 0;
+      }
+      return total;
+    }
+    function autoQtyFor(inst, instances) {
+      const o = inst.attr?.options?.find(x => x.id === inst.optionId);
+      if (!o || !o.qty_source_attr) return null;
+      const src = String(o.qty_source_attr).trim().toLowerCase();
+      const total = (instances || []).filter(i => i !== inst && String(i.attr?.name || '').trim().toLowerCase() === src)
+        .reduce((s, i) => s + (parseFloat(i.quantity) || 0), 0);
+      const n = parseFloat(o.qty_divisor) > 0 ? parseFloat(o.qty_divisor) : 1;
+      const op = o.rules?.qty_op;
+      if (op === 'multiply') return Math.round(total * n * 100) / 100;
+      if (op === 'add') return Math.round((total + (parseFloat(o.qty_divisor) || 0)) * 100) / 100;
+      return Math.ceil(total / n);
+    }
+    function syncAutoQty(instances) {
+      (instances || []).forEach(inst => {
+        if (inst.qtyManual) return;
+        const n = autoQtyFor(inst, instances);
+        if (n !== null) inst.quantity = n;
+      });
+    }
+    // Reopening a saved line: keep a hand-typed quantity instead of recalculating it
+    function markManualQty(instances) {
+      (instances || []).forEach(inst => {
+        const n = autoQtyFor(inst, instances);
+        if (n !== null && (parseFloat(inst.quantity) || 0) !== n) inst.qtyManual = true;
+      });
+    }
+
     function getPercentageBase(instances, basePrice) {
       let total = parseFloat(basePrice) || 0;
       (instances || []).forEach(inst => {
@@ -2724,7 +2806,7 @@
         if (!opt || (opt.pricing_type || 'each') === 'percentage') return;
         const unit = (inst.unitPriceOverride !== null && inst.unitPriceOverride !== undefined)
           ? parseFloat(inst.unitPriceOverride) || 0
-          : parseFloat(opt.unit_price ?? opt.flat_adjustment ?? 0);
+          : optDefaultPrice(opt, instances, inst);
         const catPricingType = inst.catalogPricingType || inst.attr.catalog_pricing_type || 'each';
         const isSqft = catPricingType === 'sqft' || opt.pricing_type === 'sqft';
         const qty = isSqft ? ((inst.width || 0) * (inst.height || 0)) / 144 : (inst.quantity ?? 1);
@@ -2733,11 +2815,9 @@
       return total;
     }
 
-    function calculateAttributeLineTotalWithPrice(unitPrice, pricingType, quantity, basePrice) {
-      if (pricingType === 'percentage') {
-        return basePrice * (unitPrice / 100);
-      }
-      return unitPrice * quantity;
+    function calculateAttributeLineTotalWithPrice(unitPrice, pricingType, quantity, basePrice, inst, instances) {
+      let total = (pricingType === 'percentage') ? basePrice * (unitPrice / 100) : unitPrice * quantity;
+      return inst ? applyLineRules(total, inst, instances, unitPrice) : total;
     }
     
     function editLineItem(index) {
@@ -2767,6 +2847,7 @@
             hidden: sel.hidden || false
           };
         }).filter(inst => inst.attr);
+        markManualQty(attributeInstances);
       }
 
       // Only show attributes that are checked/assigned for this catalog item.
@@ -2787,6 +2868,7 @@
       const content = createElement('div');
       
       function renderAttributeSelectors() {
+        syncAutoQty(attributeInstances);
         const renderedHtml = attributeInstances.map((inst, idx) => {
           // Skip instances whose attribute isn't checked for this catalog item
           if (!itemAttrIds.has(inst.attrId)) return '';
@@ -2795,11 +2877,11 @@
           const pricingType = selectedOpt?.pricing_type || 'each';
           const catPricingType = inst.catalogPricingType || attr.catalog_pricing_type || 'each';
           const isSqft = catPricingType === 'sqft' || pricingType === 'sqft';
-          const defaultUnitPrice = parseFloat(selectedOpt?.unit_price ?? selectedOpt?.flat_adjustment ?? 0);
+          const defaultUnitPrice = optDefaultPrice(selectedOpt, attributeInstances, inst);
           const effectiveUnitPrice = inst.unitPriceOverride !== null ? inst.unitPriceOverride : defaultUnitPrice;
           const showQty = selectedOpt && pricingType !== 'percentage' && !isSqft;
           const showDims = selectedOpt && isSqft && pricingType !== 'percentage';
-          const lineTotal = selectedOpt ? calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, isSqft ? ((inst.width || 0) * (inst.height || 0)) / 144 : inst.quantity, getPercentageBase(attributeInstances, currentBasePrice)) : 0;
+          const lineTotal = selectedOpt ? calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, isSqft ? ((inst.width || 0) * (inst.height || 0)) / 144 : inst.quantity, getPercentageBase(attributeInstances, currentBasePrice), inst, attributeInstances) : 0;
 
           // For sqft (showDims): select spans full width, then $/unit + W + H + Total on next row
           const dimCols = showDims ? '70px 70px' : showQty ? '80px' : '';
@@ -2826,7 +2908,7 @@
                   <select class="form-select attr-select" data-idx="${idx}">
                     <option value="">-- Select --</option>
                     ${(attr.options || []).sort((a,b) => (a.sort_order || 0) - (b.sort_order || 0)).map(opt => {
-                      const optPrice = parseFloat(opt.unit_price ?? opt.flat_adjustment ?? 0);
+                      const optPrice = optDefaultPrice(opt, attributeInstances, inst);
                       const optType = opt.pricing_type || 'each';
                       let priceLabel = '';
                       if (optType === 'percentage') {
@@ -2899,6 +2981,8 @@
       function updateTotalPreview() {
         let attributeTotal = 0;
 
+        syncAutoQty(attributeInstances);
+
         attributeInstances.forEach(inst => {
           const attr = inst.attr;
           const selectedOpt = attr.options?.find(o => o.id === inst.optionId);
@@ -2906,10 +2990,10 @@
             const pricingType = selectedOpt.pricing_type || 'each';
             const catPricingType = inst.catalogPricingType || attr.catalog_pricing_type || 'each';
             const isSqft = catPricingType === 'sqft' || pricingType === 'sqft';
-            const defaultUnitPrice = parseFloat(selectedOpt.unit_price ?? selectedOpt.flat_adjustment ?? 0);
+            const defaultUnitPrice = optDefaultPrice(selectedOpt, attributeInstances, inst);
             const effectiveUnitPrice = inst.unitPriceOverride !== null ? inst.unitPriceOverride : defaultUnitPrice;
             const qty = isSqft ? ((inst.width || 0) * (inst.height || 0)) / 144 : inst.quantity;
-            attributeTotal += calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, qty, getPercentageBase(attributeInstances, currentBasePrice));
+            attributeTotal += calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, qty, getPercentageBase(attributeInstances, currentBasePrice), inst, attributeInstances);
           }
         });
 
@@ -2949,6 +3033,7 @@
 
         // Unit price changes
         content.querySelectorAll('.attr-unit-price').forEach(inp => {
+          inp.addEventListener('change', () => renderAttributeSelectors());
           inp.addEventListener('input', (e) => {
             const idx = parseInt(e.target.dataset.idx);
             const newPrice = parseFloat(e.target.value) || 0;
@@ -2958,7 +3043,7 @@
             const selectedOpt = inst.attr.options?.find(o => o.id === inst.optionId);
             if (selectedOpt) {
               const pricingType = selectedOpt.pricing_type || 'each';
-              const lineTotal = calculateAttributeLineTotalWithPrice(newPrice, pricingType, getEffectiveQty(inst), getPercentageBase(attributeInstances, currentBasePrice));
+              const lineTotal = calculateAttributeLineTotalWithPrice(newPrice, pricingType, getEffectiveQty(inst), getPercentageBase(attributeInstances, currentBasePrice), inst, attributeInstances);
               e.target.closest('.attr-instance').querySelector('.attr-line-total').textContent = formatCurrency(lineTotal);
             }
             updateTotalPreview();
@@ -2967,17 +3052,19 @@
 
         // Quantity changes
         content.querySelectorAll('.attr-qty').forEach(inp => {
+          inp.addEventListener('change', () => { syncAutoQty(attributeInstances); renderAttributeSelectors(); });
           inp.addEventListener('input', (e) => {
             const idx = parseInt(e.target.dataset.idx);
             attributeInstances[idx].quantity = Math.round(parseFloat(e.target.value) || 0);
+            if (autoQtyFor(attributeInstances[idx], attributeInstances) !== null) attributeInstances[idx].qtyManual = true;
 
             const inst = attributeInstances[idx];
             const selectedOpt = inst.attr.options?.find(o => o.id === inst.optionId);
             if (selectedOpt) {
               const pricingType = selectedOpt.pricing_type || 'each';
-              const defaultUnitPrice = parseFloat(selectedOpt.unit_price ?? selectedOpt.flat_adjustment ?? 0);
+              const defaultUnitPrice = optDefaultPrice(selectedOpt, attributeInstances, inst);
               const effectiveUnitPrice = inst.unitPriceOverride !== null ? inst.unitPriceOverride : defaultUnitPrice;
-              const lineTotal = calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, inst.quantity, getPercentageBase(attributeInstances, currentBasePrice));
+              const lineTotal = calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, inst.quantity, getPercentageBase(attributeInstances, currentBasePrice), inst, attributeInstances);
               e.target.closest('.attr-instance').querySelector('.attr-line-total').textContent = formatCurrency(lineTotal);
             }
             updateTotalPreview();
@@ -2986,6 +3073,7 @@
 
         // Width/Height changes (sqft attributes)
         content.querySelectorAll('.attr-width, .attr-height').forEach(inp => {
+          inp.addEventListener('change', () => renderAttributeSelectors());
           inp.addEventListener('input', (e) => {
             const idx = parseInt(e.target.dataset.idx);
             const field = e.target.classList.contains('attr-width') ? 'width' : 'height';
@@ -2995,10 +3083,10 @@
             const selectedOpt = inst.attr.options?.find(o => o.id === inst.optionId);
             if (selectedOpt) {
               const pricingType = selectedOpt.pricing_type || 'each';
-              const defaultUnitPrice = parseFloat(selectedOpt.unit_price ?? selectedOpt.flat_adjustment ?? 0);
+              const defaultUnitPrice = optDefaultPrice(selectedOpt, attributeInstances, inst);
               const effectiveUnitPrice = inst.unitPriceOverride !== null ? inst.unitPriceOverride : defaultUnitPrice;
               const sqft = ((inst.width || 0) * (inst.height || 0)) / 144;
-              const lineTotal = calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, sqft, getPercentageBase(attributeInstances, currentBasePrice));
+              const lineTotal = calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, sqft, getPercentageBase(attributeInstances, currentBasePrice), inst, attributeInstances);
               e.target.closest('.attr-instance').querySelector('.attr-line-total').textContent = formatCurrency(lineTotal);
             }
             updateTotalPreview();
@@ -3112,7 +3200,7 @@
               const catalogAttr = pricingAttributes.find(a => a.id === inst.attrId);
               const catalogOpt = catalogAttr?.options?.find(o => o.id === inst.optionId);
               if (!catalogOpt) return;
-              inst.unitPriceOverride = parseFloat(catalogOpt.unit_price ?? catalogOpt.flat_adjustment ?? 0);
+              inst.unitPriceOverride = optDefaultPrice(catalogOpt, attributeInstances, inst);
             });
             refreshConfirm.style.display = 'none';
             refreshBtn.style.display = '';
@@ -3213,16 +3301,18 @@
         const selections = [];
         let attributeTotal = 0;
 
+        syncAutoQty(attributeInstances);
+
         attributeInstances.forEach(inst => {
           const attr = inst.attr;
           const selectedOpt = attr.options?.find(o => o.id === inst.optionId);
           if (selectedOpt) {
-            const effectiveUnitPrice = inst.unitPriceOverride !== null ? inst.unitPriceOverride : parseFloat(selectedOpt.unit_price ?? selectedOpt.flat_adjustment ?? 0);
+            const effectiveUnitPrice = inst.unitPriceOverride !== null ? inst.unitPriceOverride : optDefaultPrice(selectedOpt, attributeInstances, inst);
             const catPricingType = inst.catalogPricingType || attr.catalog_pricing_type || 'each';
             const optPricingType = selectedOpt.pricing_type || 'each';
             const isSqft = catPricingType === 'sqft' || optPricingType === 'sqft';
             const qty = isSqft ? ((inst.width || 0) * (inst.height || 0)) / 144 : inst.quantity;
-            const lineTotal = calculateAttributeLineTotalWithPrice(effectiveUnitPrice, optPricingType, qty, getPercentageBase(attributeInstances, currentBasePrice));
+            const lineTotal = calculateAttributeLineTotalWithPrice(effectiveUnitPrice, optPricingType, qty, getPercentageBase(attributeInstances, currentBasePrice), inst, attributeInstances);
             attributeTotal += lineTotal;
             const selEntry = {
               attribute_id: inst.attrId,
@@ -5509,6 +5599,7 @@
             hidden: sel.hidden || false
           };
         }).filter(inst => inst.attr);
+        markManualQty(attributeInstances);
       }
       
       // Only offer attributes checked for this item in the catalog (package items are matched to the
@@ -5541,6 +5632,8 @@
         let total = 0;
         const currentBasePrice = parseFloat(content.querySelector('#item-price')?.value) || 0;
 
+        syncAutoQty(attributeInstances);
+
         attributeInstances.forEach(inst => {
           const attr = inst.attr;
           const selectedOpt = attr.options?.find(o => o.id === inst.optionId);
@@ -5548,10 +5641,10 @@
             const pricingType = selectedOpt.pricing_type || 'each';
             const catPricingType = inst.catalogPricingType || attr.catalog_pricing_type || 'each';
             const isSqft = catPricingType === 'sqft' || pricingType === 'sqft';
-            const defaultUnitPrice = parseFloat(selectedOpt.unit_price ?? selectedOpt.flat_adjustment ?? 0);
+            const defaultUnitPrice = optDefaultPrice(selectedOpt, attributeInstances, inst);
             const effectiveUnitPrice = inst.unitPriceOverride !== null ? inst.unitPriceOverride : defaultUnitPrice;
             const qty = isSqft ? ((inst.width || 0) * (inst.height || 0)) / 144 : inst.quantity;
-            total += calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, qty, getPercentageBase(attributeInstances, currentBasePrice));
+            total += calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, qty, getPercentageBase(attributeInstances, currentBasePrice), inst, attributeInstances);
           }
         });
         return total;
@@ -5572,6 +5665,7 @@
       }
       
       function renderPkgAttributeSelectors() {
+        syncAutoQty(attributeInstances);
         const currentBasePrice = parseFloat(content.querySelector('#item-price')?.value) || 0;
 
         const instancesHtml = attributeInstances.length > 0 ? attributeInstances.map((inst, idx) => {
@@ -5580,11 +5674,11 @@
           const pricingType = selectedOpt?.pricing_type || 'each';
           const catPricingType = inst.catalogPricingType || attr.catalog_pricing_type || 'each';
           const isSqft = catPricingType === 'sqft' || pricingType === 'sqft';
-          const defaultUnitPrice = parseFloat(selectedOpt?.unit_price ?? selectedOpt?.flat_adjustment ?? 0);
+          const defaultUnitPrice = optDefaultPrice(selectedOpt, attributeInstances, inst);
           const effectiveUnitPrice = inst.unitPriceOverride !== null ? inst.unitPriceOverride : defaultUnitPrice;
           const showQty = selectedOpt && pricingType !== 'percentage' && !isSqft;
           const showDims = selectedOpt && isSqft && pricingType !== 'percentage';
-          const lineTotal = selectedOpt ? calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, isSqft ? ((inst.width || 0) * (inst.height || 0)) / 144 : inst.quantity, getPercentageBase(attributeInstances, currentBasePrice)) : 0;
+          const lineTotal = selectedOpt ? calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, isSqft ? ((inst.width || 0) * (inst.height || 0)) / 144 : inst.quantity, getPercentageBase(attributeInstances, currentBasePrice), inst, attributeInstances) : 0;
 
           // For sqft (showDims): select spans full width, then $/unit + W + H + Total on next row
           const dimCols = showDims ? '70px 70px' : showQty ? '80px' : '';
@@ -5611,7 +5705,7 @@
                   <select class="form-select pkg-attr-select" data-idx="${idx}">
                     <option value="">-- Select --</option>
                     ${(attr.options || []).sort((a,b) => (a.sort_order || 0) - (b.sort_order || 0)).map(opt => {
-                      const optPrice = parseFloat(opt.unit_price ?? opt.flat_adjustment ?? 0);
+                      const optPrice = optDefaultPrice(opt, attributeInstances, inst);
                       const optType = opt.pricing_type || 'each';
                       let priceLabel = '';
                       if (optType === 'percentage') {
@@ -5704,6 +5798,7 @@
 
         // Unit price changes
         content.querySelectorAll('.pkg-attr-unit-price').forEach(inp => {
+          inp.addEventListener('change', () => renderPkgAttributeSelectors());
           inp.addEventListener('input', (e) => {
             const idx = parseInt(e.target.dataset.idx);
             const newPrice = parseFloat(e.target.value) || 0;
@@ -5714,7 +5809,7 @@
             const currentBasePrice = parseFloat(content.querySelector('#item-price')?.value) || 0;
             if (selectedOpt) {
               const pricingType = selectedOpt.pricing_type || 'each';
-              const lineTotal = calculateAttributeLineTotalWithPrice(newPrice, pricingType, getEffectiveQty(inst), getPercentageBase(attributeInstances, currentBasePrice));
+              const lineTotal = calculateAttributeLineTotalWithPrice(newPrice, pricingType, getEffectiveQty(inst), getPercentageBase(attributeInstances, currentBasePrice), inst, attributeInstances);
               e.target.closest('.attr-instance').querySelector('.pkg-attr-line-total').textContent = formatCurrency(lineTotal);
             }
             updatePkgTotalPreview();
@@ -5723,18 +5818,20 @@
 
         // Quantity changes
         content.querySelectorAll('.pkg-attr-qty').forEach(inp => {
+          inp.addEventListener('change', () => { syncAutoQty(attributeInstances); renderPkgAttributeSelectors(); });
           inp.addEventListener('input', (e) => {
             const idx = parseInt(e.target.dataset.idx);
             attributeInstances[idx].quantity = Math.round(parseFloat(e.target.value) || 0);
+            if (autoQtyFor(attributeInstances[idx], attributeInstances) !== null) attributeInstances[idx].qtyManual = true;
 
             const inst = attributeInstances[idx];
             const selectedOpt = inst.attr.options?.find(o => o.id === inst.optionId);
             const currentBasePrice = parseFloat(content.querySelector('#item-price')?.value) || 0;
             if (selectedOpt) {
               const pricingType = selectedOpt.pricing_type || 'each';
-              const defaultUnitPrice = parseFloat(selectedOpt.unit_price ?? selectedOpt.flat_adjustment ?? 0);
+              const defaultUnitPrice = optDefaultPrice(selectedOpt, attributeInstances, inst);
               const effectiveUnitPrice = inst.unitPriceOverride !== null ? inst.unitPriceOverride : defaultUnitPrice;
-              const lineTotal = calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, inst.quantity, getPercentageBase(attributeInstances, currentBasePrice));
+              const lineTotal = calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, inst.quantity, getPercentageBase(attributeInstances, currentBasePrice), inst, attributeInstances);
               e.target.closest('.attr-instance').querySelector('.pkg-attr-line-total').textContent = formatCurrency(lineTotal);
             }
             updatePkgTotalPreview();
@@ -5743,6 +5840,7 @@
 
         // Width/Height changes (sqft attributes)
         content.querySelectorAll('.pkg-attr-width, .pkg-attr-height').forEach(inp => {
+          inp.addEventListener('change', () => renderPkgAttributeSelectors());
           inp.addEventListener('input', (e) => {
             const idx = parseInt(e.target.dataset.idx);
             const field = e.target.classList.contains('pkg-attr-width') ? 'width' : 'height';
@@ -5753,10 +5851,10 @@
             const currentBasePrice = parseFloat(content.querySelector('#item-price')?.value) || 0;
             if (selectedOpt) {
               const pricingType = selectedOpt.pricing_type || 'each';
-              const defaultUnitPrice = parseFloat(selectedOpt.unit_price ?? selectedOpt.flat_adjustment ?? 0);
+              const defaultUnitPrice = optDefaultPrice(selectedOpt, attributeInstances, inst);
               const effectiveUnitPrice = inst.unitPriceOverride !== null ? inst.unitPriceOverride : defaultUnitPrice;
               const sqft = ((inst.width || 0) * (inst.height || 0)) / 144;
-              const lineTotal = calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, sqft, getPercentageBase(attributeInstances, currentBasePrice));
+              const lineTotal = calculateAttributeLineTotalWithPrice(effectiveUnitPrice, pricingType, sqft, getPercentageBase(attributeInstances, currentBasePrice), inst, attributeInstances);
               e.target.closest('.attr-instance').querySelector('.pkg-attr-line-total').textContent = formatCurrency(lineTotal);
             }
             updatePkgTotalPreview();
@@ -5877,7 +5975,7 @@
               const catalogAttr = pricingAttributes.find(a => a.id === inst.attrId);
               const catalogOpt = catalogAttr?.options?.find(o => o.id === inst.optionId);
               if (!catalogOpt) return;
-              const catalogPrice = parseFloat(catalogOpt.unit_price ?? catalogOpt.flat_adjustment ?? 0);
+              const catalogPrice = optDefaultPrice(catalogOpt, attributeInstances, inst);
               inst.unitPriceOverride = catalogPrice;
             });
             refreshConfirm.style.display = 'none';
@@ -6021,16 +6119,18 @@
         let attributeTotal = 0;
         const selections = [];
         
+        syncAutoQty(attributeInstances);
+        
         attributeInstances.forEach(inst => {
           const attr = inst.attr;
           const selectedOpt = attr.options?.find(o => o.id === inst.optionId);
           if (selectedOpt) {
-            const effectiveUnitPrice = inst.unitPriceOverride !== null ? inst.unitPriceOverride : parseFloat(selectedOpt.unit_price ?? selectedOpt.flat_adjustment ?? 0);
+            const effectiveUnitPrice = inst.unitPriceOverride !== null ? inst.unitPriceOverride : optDefaultPrice(selectedOpt, attributeInstances, inst);
             const catPricingType = inst.catalogPricingType || attr.catalog_pricing_type || 'each';
             const optPricingType = selectedOpt.pricing_type || 'each';
             const isSqft = catPricingType === 'sqft' || optPricingType === 'sqft';
             const qty = isSqft ? ((inst.width || 0) * (inst.height || 0)) / 144 : inst.quantity;
-            const lineTotal = calculateAttributeLineTotalWithPrice(effectiveUnitPrice, optPricingType, qty, getPercentageBase(attributeInstances, basePriceVal));
+            const lineTotal = calculateAttributeLineTotalWithPrice(effectiveUnitPrice, optPricingType, qty, getPercentageBase(attributeInstances, basePriceVal), inst, attributeInstances);
             attributeTotal += lineTotal;
             const selEntry = {
               attribute_id: inst.attrId,
