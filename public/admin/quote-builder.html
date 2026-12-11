@@ -1291,7 +1291,7 @@
           // Load catalog item -> attribute mappings
           const { data: mappingsData } = await supabase
             .from('catalog_item_attributes')
-            .select('item_id, attribute_id, sort_order, pricing_type')
+            .select('item_id, attribute_id, sort_order, pricing_type, is_required')
             .order('sort_order');
 
           // Build catalogItemAttributes map (attach catalog pricing_type to each attr copy)
@@ -1307,7 +1307,7 @@
               const options = (catType === 'linft' || catType === 'percentage')
                 ? (attr.options || []).map(o => ({ ...o, pricing_type: catType }))
                 : attr.options;
-              catalogItemAttributes[m.item_id].push({ ...attr, options, catalog_pricing_type: catType });
+              catalogItemAttributes[m.item_id].push({ ...attr, options, catalog_pricing_type: catType, catalog_required: !!m.is_required });
             }
           });
         } catch (attrErr) {
@@ -2215,7 +2215,7 @@
         }).join('') : '<p class="text-muted text-center" style="padding: var(--space-lg);">No attributes added yet. Click a button below to add pricing attributes.</p>';
         
         // Buttons to add each attribute type
-        const addButtonsHtml = itemAttrs.map(attr => `
+        const addButtonsHtml = (itemAttrs.length > 1 ? '<button type="button" class="btn btn-primary btn-sm checklist-attr-btn" style="margin-right: var(--space-sm); margin-bottom: var(--space-sm);">Checklist: add several</button>' : '') + itemAttrs.map(attr => `
           <button type="button" class="btn btn-secondary btn-sm add-attr-btn" data-attr-id="${attr.id}" style="margin-right: var(--space-sm); margin-bottom: var(--space-sm);">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
             ${attr.name}
@@ -2224,6 +2224,8 @@
         
         content.querySelector('#attr-instances').innerHTML = instancesHtml;
         content.querySelector('#add-buttons').innerHTML = addButtonsHtml;
+        const clBtn = content.querySelector('#add-buttons .checklist-attr-btn');
+        if (clBtn) clBtn.addEventListener('click', () => showAttributeChecklist(itemAttrs, attributeInstances, renderAttributeSelectors));
         
         updateTotalPreview();
         attachInstanceListeners();
@@ -2651,6 +2653,69 @@
         || pricingAttributes.find(a => a.id === attrId);
     }
 
+    // Checklist: tick several attributes / variables and add them all in one go.
+    // Required attributes start ticked with their default variable. Variables already on the line are marked and start unticked.
+    function showAttributeChecklist(itemAttrs, attributeInstances, onDone) {
+      const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+      const content = createElement('div');
+      const groups = itemAttrs.map(attr => {
+        const opts = (attr.options || []).slice().sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+        const preId = attr.catalog_required && opts.length ? (opts.find(o => o.is_default) || opts[0]).id : null;
+        const rows = (opts.length ? opts : [{ id: '', name: attr.name }]).map(o => {
+          const has = attributeInstances.some(i => i.attrId === attr.id && (i.optionId || '') === (o.id || ''));
+          const price = parseFloat(o.unit_price ?? 0);
+          const pt = o.pricing_type || 'each';
+          const lbl = pt === 'percentage' ? (price ? ` (${price}%)` : '') : (price ? ` ($${price.toFixed(2)})` : '');
+          return `<label class="form-check" style="display:flex;align-items:center;padding:3px 0 3px 22px;">
+            <input type="checkbox" class="cl-opt" data-attr="${attr.id}" value="${o.id}" ${(!has && preId && o.id === preId) ? 'checked' : ''}>
+            <span>${esc(o.name)}${lbl}${has ? ' <em class="text-muted">(already added)</em>' : ''}</span></label>`;
+        }).join('');
+        const head = opts.length > 1
+          ? `<label class="form-check" style="font-weight:600;display:flex;align-items:center;"><input type="checkbox" class="cl-attr" data-attr="${attr.id}"><span>${esc(attr.name)}${attr.catalog_required ? ' <span class="text-muted" style="font-weight:400;">(required)</span>' : ''}</span></label>`
+          : '';
+        return `<div style="padding:6px 0;border-bottom:1px solid var(--color-border);">${head}${rows}</div>`;
+      }).join('');
+      content.innerHTML = `<div style="max-height: 55vh; overflow-y: auto;">${groups}</div>`;
+      const footer = createElement('div', { className: 'btn-group' });
+      const cancel = createElement('button', { type: 'button', className: 'btn btn-secondary', textContent: 'Cancel' });
+      const confirmBtn = createElement('button', { type: 'button', className: 'btn btn-primary' });
+      footer.appendChild(cancel); footer.appendChild(confirmBtn);
+      const modal = createModal({ title: 'Add attributes', content, footer });
+      const updateCount = () => {
+        const n = modal.querySelectorAll('.cl-opt:checked').length;
+        confirmBtn.textContent = n ? `Add selected (${n})` : 'Add selected';
+        confirmBtn.disabled = n === 0;
+      };
+      modal.querySelectorAll('.cl-attr').forEach(h => h.addEventListener('change', () => {
+        modal.querySelectorAll('.cl-opt').forEach(c => { if (c.dataset.attr === h.dataset.attr) c.checked = h.checked; });
+        updateCount();
+      }));
+      modal.querySelectorAll('.cl-opt').forEach(c => c.addEventListener('change', () => {
+        const mine = [...modal.querySelectorAll('.cl-opt')].filter(x => x.dataset.attr === c.dataset.attr);
+        const head = [...modal.querySelectorAll('.cl-attr')].find(x => x.dataset.attr === c.dataset.attr);
+        if (head) head.checked = mine.every(x => x.checked);
+        updateCount();
+      }));
+      cancel.addEventListener('click', () => closeModal(modal));
+      confirmBtn.addEventListener('click', () => {
+        let added = 0;
+        modal.querySelectorAll('.cl-opt:checked').forEach(c => {
+          const attr = itemAttrs.find(a => a.id === c.dataset.attr);
+          if (!attr) return;
+          attributeInstances.push({
+            attrId: attr.id, attrName: attr.name, attr,
+            catalogPricingType: attr.catalog_pricing_type || 'each',
+            optionId: c.value,
+            quantity: 1, width: null, height: null, unitPriceOverride: null, hidden: true
+          });
+          added++;
+        });
+        closeModal(modal);
+        if (added > 0) onDone();
+      });
+      updateCount();
+    }
+
     function getPercentageBase(instances, basePrice) {
       let total = parseFloat(basePrice) || 0;
       (instances || []).forEach(inst => {
@@ -2815,7 +2880,7 @@
         const instancesHtml = renderedHtml || '<p class="text-muted text-center" style="padding: var(--space-lg);">No attributes. Click a button below to add pricing attributes.</p>';
 
         // Buttons to add each attribute type — only attributes checked for this catalog item
-        const addButtonsHtml = itemAttrs.map(attr => `
+        const addButtonsHtml = (itemAttrs.length > 1 ? '<button type="button" class="btn btn-primary btn-sm checklist-attr-btn" style="margin-right: var(--space-sm); margin-bottom: var(--space-sm);">Checklist: add several</button>' : '') + itemAttrs.map(attr => `
           <button type="button" class="btn btn-secondary btn-sm add-attr-btn" data-attr-id="${attr.id}" style="margin-right: var(--space-sm); margin-bottom: var(--space-sm);">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
             ${attr.name}
@@ -2824,6 +2889,8 @@
         
         content.querySelector('#attr-instances').innerHTML = instancesHtml;
         content.querySelector('#add-buttons').innerHTML = addButtonsHtml;
+        const clBtn = content.querySelector('#add-buttons .checklist-attr-btn');
+        if (clBtn) clBtn.addEventListener('click', () => showAttributeChecklist(itemAttrs, attributeInstances, renderAttributeSelectors));
         
         updateTotalPreview();
         attachInstanceListeners();
@@ -5596,15 +5663,17 @@
           `;
         }).join('') : '<p class="text-muted text-center" style="padding: var(--space-md);">No attributes. Click a button below to add pricing attributes.</p>';
         
-        const addButtonsHtml = pkgItemAttrs.length > 0 ? pkgItemAttrs.map(attr => `
+        const addButtonsHtml = (pkgItemAttrs.length > 1 ? '<button type="button" class="btn btn-primary btn-sm checklist-attr-btn" style="margin-right: var(--space-sm); margin-bottom: var(--space-sm);">Checklist: add several</button>' : '') + (pkgItemAttrs.length > 0 ? pkgItemAttrs.map(attr => `
           <button type="button" class="btn btn-secondary btn-sm pkg-add-attr-btn" data-attr-id="${attr.id}" style="margin-right: var(--space-sm); margin-bottom: var(--space-sm);">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
             ${attr.name}
           </button>
-        `).join('') : (pkgCatalogItem ? '' : '<p class="text-muted text-sm">No pricing attributes configured. Add them in Catalog → Pricing Attributes.</p>');
+        `).join('') : (pkgCatalogItem ? '' : '<p class="text-muted text-sm">No pricing attributes configured. Add them in Catalog → Pricing Attributes.</p>'));
         
         content.querySelector('#pkg-attr-instances').innerHTML = instancesHtml;
         content.querySelector('#pkg-add-buttons').innerHTML = addButtonsHtml;
+        const clBtn = content.querySelector('#pkg-add-buttons .checklist-attr-btn');
+        if (clBtn) clBtn.addEventListener('click', () => showAttributeChecklist(pkgItemAttrs, attributeInstances, renderPkgAttributeSelectors));
         
         updatePkgTotalPreview();
         attachPkgInstanceListeners();
