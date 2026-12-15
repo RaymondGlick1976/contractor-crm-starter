@@ -43,9 +43,6 @@
       <header class="app-header">
         <h2>Today</h2>
         <div class="flex gap-md items-center">
-          <label class="flex gap-sm items-center" style="font-size: 14px;">
-            <input type="checkbox" id="show-done" onchange="renderTodos()"> Show done
-          </label>
           <button class="btn btn-sm" onclick="loadAll()">Refresh</button>
         </div>
       </header>
@@ -137,11 +134,11 @@
     }
 
     function renderTodos() {
-      const showDone = document.getElementById('show-done').checked;
       for (const b of BUCKETS) {
         const items = todos
-          .filter(t => t.bucket === b && (showDone || !t.is_done))
-          .sort((a, b2) => (a.is_done - b2.is_done) || (a.due_date || '9999').localeCompare(b2.due_date || '9999'));
+          // Checked-off items stay in place, struck through, until removed from the item's menu
+          .filter(t => t.bucket === b)
+          .sort((a, b2) => (a.due_date || '9999').localeCompare(b2.due_date || '9999'));
         const open = todos.filter(t => t.bucket === b && !t.is_done).length;
         document.getElementById('count-' + (b === 'week' ? 'week' : b)).textContent = open ? `(${open})` : '';
         const list = document.getElementById('list-' + b);
@@ -167,6 +164,7 @@
           <div style="display: flex; flex-direction: column; gap: 6px; align-items: flex-end;">
             <select class="form-select" style="font-size: 12px; padding: 2px 6px;" onchange="moveTodo('${t.id}', this.value)">
               <option value="">Move…</option>${moveOpts}
+              <option value="remove">Remove</option>
             </select>
             <button class="btn btn-sm" style="color: var(--color-danger);" onclick="deleteTodo('${t.id}')">×</button>
           </div>
@@ -220,7 +218,28 @@
     }
 
     function moveTodo(id, bucket) {
-      if (bucket) updateTodo(id, { bucket });
+      if (bucket === 'remove') removeTodo(id);
+      else if (bucket) updateTodo(id, { bucket });
+    }
+
+    // "Remove" in the item's menu: finished items go straight away, open ones ask first
+    async function removeTodo(id) {
+      const t = todos.find(x => x.id === id);
+      if (t && !t.is_done && !await confirm('Remove this to-do? It isn\'t checked off yet.')) {
+        renderTodos(); // put the menu back on "Move…"
+        return;
+      }
+      try {
+        const supabase = await app.waitForSupabase();
+        const { error } = await supabase.from('todos').delete().eq('id', id);
+        if (error) throw error;
+        todos = todos.filter(x => x.id !== id);
+        renderTodos();
+      } catch (err) {
+        console.error(err);
+        showToast('Failed to remove to-do', 'error');
+        renderTodos();
+      }
     }
 
     async function deleteTodo(id) {
