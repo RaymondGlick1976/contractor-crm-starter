@@ -2689,9 +2689,9 @@
         </div>`}
         ${isEdit ? `
         <div class="form-group">
-          <label class="form-label">Quote Email</label>
+          <label class="form-label">Email for Sending</label>
           <input type="email" id="user-sender-email" class="form-input" value="${escapeHtml(user.sender_email || '')}" placeholder="${escapeHtml(user.email || 'name@yourbusiness.com')}">
-          <div class="form-help">Quotes this person sends go out from this address, and a copy is sent to it. Leave blank to use their sign-in email.</div>
+          <div class="form-help">Quotes, invoices and other emails this person sends to customers go out from this address, and a copy is sent to it. Leave blank to use their sign-in email.</div>
         </div>` : ''}
         <div class="form-group">
           <label class="form-label">Role *</label>
@@ -2722,7 +2722,7 @@
           const supabase = await app.waitForSupabase();
           if (isEdit) {
             const sender_email = (($('#user-sender-email') || {}).value || '').trim().toLowerCase() || null;
-            if (sender_email && !isValidEmail(sender_email)) { showToast('Enter a valid quote email', 'error'); return; }
+            if (sender_email && !isValidEmail(sender_email)) { showToast('Enter a valid email for sending', 'error'); return; }
             const me = getCurrentUser();
             if (me?.id === user.id && role_id !== user.role_id) {
               const newRole = appRoles.find(r => r.id === role_id);

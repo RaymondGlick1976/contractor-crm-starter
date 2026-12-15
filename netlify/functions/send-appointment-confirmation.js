@@ -1,4 +1,5 @@
 const { requireStaff, getSiteUrl, platformFrom } = require('./utils');
+const { getUserSender, sendAsUser } = require('./user-sender');
 
 
 function formatDate(dateStr) {
@@ -196,10 +197,12 @@ exports.handler = async (event) => {
         const emailSubject = `Your ${typeName} Appointment Confirmation`;
 
         if (process.env.RESEND_API_KEY) {
-          const res = await fetch('https://api.resend.com/emails', {
-            method: 'POST',
-            headers: { 'Authorization': `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ from: brandFrom, ...(fromEmail ? { reply_to: fromEmail } : {}), to: [appt.customers.email], subject: emailSubject, html: customerHtml })
+          const { response: res } = await sendAsUser({
+            apiKey: process.env.RESEND_API_KEY,
+            sender: await getUserSender(auth),
+            from: brandFrom,
+            replyTo: fromEmail || null,
+            message: { to: [appt.customers.email], subject: emailSubject, html: customerHtml }
           });
           if (res.ok) {
             results.email_sent = true;

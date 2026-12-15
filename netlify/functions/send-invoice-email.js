@@ -1,4 +1,5 @@
 const { requireStaff, getSiteUrl, platformFrom } = require('./utils');
+const { getUserSender, sendAsUser } = require('./user-sender');
 const crypto = require('crypto');
 const { resolveInvoicePaymentSchedule, paymentScheduleEmailHtml, nextPaymentDue } = require('./invoice-builder');
 
@@ -201,21 +202,14 @@ exports.handler = async (event) => {
     // Use custom subject if provided, then template subject, then default
     const emailSubject = customSubject || resolvedSubject;
 
-    const response = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${resendApiKey}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        from: platformFrom(companyName),
-        ...(companyEmail ? { reply_to: companyEmail } : {}),
-        to: customer.email,
-        ...(cc ? { cc: cc.split(',').map(e => e.trim()).filter(Boolean) } : {}),
-        ...(bcc ? { bcc: bcc.split(',').map(e => e.trim()).filter(Boolean) } : {}),
-        subject: emailSubject,
-        html: emailHtml
-      })
+    // Sent from the user's own address, with a copy to them (see user-sender.js)
+    const sender = await getUserSender(auth);
+    const { response, sentFrom, cc: copiedTo } = await sendAsUser({
+      apiKey: resendApiKey,
+      sender,
+      from: platformFrom(companyName),
+      replyTo: companyEmail || null,
+      message: { to: customer.email, cc, bcc, subject: emailSubject, html: emailHtml }
     });
 
     const result = await response.json();
@@ -250,7 +244,7 @@ exports.handler = async (event) => {
 
     return {
       statusCode: 200,
-      body: JSON.stringify({ success: true, emailId: result.id })
+      body: JSON.stringify({ success: true, emailId: result.id, sentFrom, copiedTo })
     };
 
   } catch (err) {

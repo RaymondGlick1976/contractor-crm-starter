@@ -443,7 +443,8 @@
                 template_id: templateId,
                 customer_id: cust.customer_id,
                 deal_id: cust.deal_id,
-                sent_by: user?.name || user?.email || 'admin'
+                sent_by: user?.name || user?.email || 'admin',
+                bulk: true
               })
             });
 

@@ -1,4 +1,5 @@
 const { requireStaff, getSiteUrl, platformFrom } = require('./utils');
+const { getUserSender, sendAsUser } = require('./user-sender');
 
 
 exports.handler = async (event) => {
@@ -52,19 +53,16 @@ exports.handler = async (event) => {
 
     // Send email via Resend or SendGrid
     if (process.env.RESEND_API_KEY) {
-      const response = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${process.env.RESEND_API_KEY}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          from: platformFrom(companyName),
-          ...(fromEmail ? { reply_to: fromEmail } : {}),
-          to: [to_email],
-          subject: subject,
-          html: emailHtml
-        })
+      // Sent from the user's own address, with a copy to them (no copy on bulk sends)
+      const sender = await getUserSender(auth);
+      const bulkSend = !!JSON.parse(event.body || '{}').bulk;
+      const { response } = await sendAsUser({
+        apiKey: process.env.RESEND_API_KEY,
+        sender,
+        from: platformFrom(companyName),
+        replyTo: fromEmail || null,
+        copySender: !bulkSend,
+        message: { to: [to_email], subject: subject, html: emailHtml }
       });
 
       if (!response.ok) {
