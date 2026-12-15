@@ -53,7 +53,7 @@ Tokens for public links (`auth_tokens` table: magic links, quote/invoice access,
 
 ## Email
 
-All email goes through Resend via helpers in `netlify/functions/utils.js` (`platformFrom`, `getSiteUrl`) and `sequence-utils.js`. The sender is always `EMAIL_FROM` with the business name as display name; `reply_to` is the business's own email from settings. Templates are stored in the `email_templates` table as blocks rendered by `public/js/email-blocks.js` (the same file runs server-side). Sends are recorded in `email_logs`; failed ones are retried by `retry-failed-emails` on a schedule.
+All email goes through Resend via helpers in `netlify/functions/utils.js` (`platformFrom`, `getSiteUrl`) and `sequence-utils.js`. The sender is always `EMAIL_FROM` with the business name as display name; `reply_to` is the business's own email from settings. One exception: quotes (`send-quote-email.js`) go out from the sending team member's quote email (`app_users.sender_email`, falling back to their sign-in email) and CC that address; if Resend refuses that address because its domain isn't verified, the quote is sent from `EMAIL_FROM` with `reply_to` set to the team member. Templates are stored in the `email_templates` table as blocks rendered by `public/js/email-blocks.js` (the same file runs server-side). Sends are recorded in `email_logs`; failed ones are retried by `retry-failed-emails` on a schedule.
 
 ## Front-end conventions
 

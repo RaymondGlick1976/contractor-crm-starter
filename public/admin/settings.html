@@ -2687,6 +2687,12 @@
           <input type="email" id="user-email" class="form-input" placeholder="name@example.com">
           <div class="form-help">We'll email them a link to set a password and join.</div>
         </div>`}
+        ${isEdit ? `
+        <div class="form-group">
+          <label class="form-label">Quote Email</label>
+          <input type="email" id="user-sender-email" class="form-input" value="${escapeHtml(user.sender_email || '')}" placeholder="${escapeHtml(user.email || 'name@yourbusiness.com')}">
+          <div class="form-help">Quotes this person sends go out from this address, and a copy is sent to it. Leave blank to use their sign-in email.</div>
+        </div>` : ''}
         <div class="form-group">
           <label class="form-label">Role *</label>
           <select id="user-role" class="form-select">
@@ -2715,13 +2721,15 @@
         try {
           const supabase = await app.waitForSupabase();
           if (isEdit) {
+            const sender_email = (($('#user-sender-email') || {}).value || '').trim().toLowerCase() || null;
+            if (sender_email && !isValidEmail(sender_email)) { showToast('Enter a valid quote email', 'error'); return; }
             const me = getCurrentUser();
             if (me?.id === user.id && role_id !== user.role_id) {
               const newRole = appRoles.find(r => r.id === role_id);
               if (!newRole?.can_manage_users) { showToast('You can\'t remove your own user-management access', 'error'); return; }
             }
             const { error } = await supabase.from('app_users')
-              .update({ name, role_id })
+              .update({ name, role_id, sender_email })
               .eq('id', user.id);
             if (error) throw error;
             showToast('Team member updated', 'success');
