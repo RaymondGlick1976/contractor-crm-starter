@@ -109,6 +109,12 @@
       border-color: var(--color-accent);
     }
     
+    /* Bundles are hidden unless Settings > Quote Settings > "Show Bundles" is on,
+       or the quote already has bundles (see applyBundleVisibility). */
+    body.no-bundles .bundle-ui {
+      display: none !important;
+    }
+
     /* Package styles */
     .packages-section {
       margin-top: var(--space-lg);
@@ -473,7 +479,7 @@
     .picker-row .price { margin-left: auto; color: var(--color-text-muted); font-size: 0.85rem; white-space: nowrap; }
   </style>
 </head>
-<body>
+<body class="no-bundles">
   <script>
     // Permission check before page loads
     const user = JSON.parse(localStorage.getItem('app_user') || 'null');
@@ -638,7 +644,7 @@
                   <div style="display: flex; gap: var(--space-sm); flex-wrap: wrap;">
                     <label class="doc-mode-option" style="flex: 1; min-width: 200px; display: flex; gap: 8px; align-items: flex-start; padding: var(--space-sm) var(--space-md); border: 1px solid var(--color-border); border-radius: var(--radius-md); cursor: pointer;">
                       <input type="radio" name="doc-mode" value="itemized" checked style="margin-top: 3px;">
-                      <span><strong>Build it here</strong><br><span class="text-muted text-sm">Line items, bundles, tax &amp; discounts</span></span>
+                      <span><strong>Build it here</strong><br><span class="text-muted text-sm">Line items<span class="bundle-ui">, bundles</span>, tax &amp; discounts</span></span>
                     </label>
                     <label class="doc-mode-option" style="flex: 1; min-width: 200px; display: flex; gap: 8px; align-items: flex-start; padding: var(--space-sm) var(--space-md); border: 1px solid var(--color-border); border-radius: var(--radius-md); cursor: pointer;">
                       <input type="radio" name="doc-mode" value="attachment" style="margin-top: 3px;">
@@ -741,7 +747,7 @@
             </div>
             
             <!-- Bundles Section -->
-            <div class="card mb-xl itemized-only">
+            <div class="card mb-xl itemized-only bundle-ui">
               <div class="card-header">
                 <h3 class="card-title">Bundles</h3>
                 <div class="btn-group">
@@ -774,7 +780,7 @@
             <!-- Line Items -->
             <div class="card mb-xl itemized-only">
               <div class="card-header">
-                <h3 class="card-title">Additional Line Items</h3>
+                <h3 class="card-title">Quote Items</h3>
                 <div class="btn-group">
                   <button class="btn btn-secondary btn-sm" id="add-from-catalog-btn">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -1345,6 +1351,7 @@
         
         // Load default terms
         await loadDefaultTerms();
+        loadBundleSetting();
 
         // Footer link buttons for new quotes (existing quotes load after loadQuote)
         if (!quoteId) loadFooterButtonDefs();
@@ -3575,7 +3582,7 @@
           onClick: () => editLineItem(index)
         }));
         editCell.appendChild(createElement('button', {
-          className: 'btn btn-ghost btn-sm',
+          className: 'btn btn-ghost btn-sm bundle-ui',
           title: 'Add to bundle',
           innerHTML: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>',
           onClick: () => showAddToBundleModal(index)
@@ -5088,6 +5095,31 @@
     
     let packages = [];
     let packagesEnabled = false; // Will be computed automatically based on packages.length
+
+    // Bundles on/off: Settings > Quote Settings > "Show Bundles in the quote builder"
+    // (settings key 'quotes', value.show_bundles). Off by default.
+    let showBundlesSetting = false;
+
+    // A quote that already has bundles always shows the bundle UI, because bundles change the total.
+    function applyBundleVisibility() {
+      const show = showBundlesSetting || packages.length > 0;
+      document.body.classList.toggle('no-bundles', !show);
+    }
+
+    async function loadBundleSetting() {
+      try {
+        const supabase = await app.waitForSupabase();
+        const { data } = await supabase
+          .from('settings')
+          .select('value')
+          .eq('key', 'quotes')
+          .maybeSingle();
+        showBundlesSetting = data?.value?.show_bundles === true;
+      } catch (e) {
+        showBundlesSetting = false;
+      }
+      applyBundleVisibility();
+    }
     
     function updatePackagesUI() {
       const emptyNotice = $('#empty-packages');
@@ -5112,6 +5144,7 @@
     
     function renderPackages() {
       const container = $('#packages-container');
+      applyBundleVisibility();
       
       if (packages.length === 0) {
         container.innerHTML = '';

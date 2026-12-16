@@ -286,6 +286,13 @@
                   <input type="number" name="default_deposit" id="default-deposit" class="form-input" value="50" min="0" max="100">
                 </div>
               </div>
+              <div class="form-group">
+                <label class="form-check">
+                  <input type="checkbox" name="show_bundles" id="show-bundles">
+                  <span class="form-check-label">Show Bundles in the quote builder</span>
+                </label>
+                <div class="form-help">Bundles let customers choose between pricing tiers. Quotes that already have bundles always show them.</div>
+              </div>
               <button type="submit" class="btn btn-primary">Save Quote Settings</button>
             </form>
           </div>
@@ -1115,6 +1122,7 @@
           $('#default-valid-days').value = quotes.default_valid_days ?? 30;
           $('#default-tax-rate').value = quotes.default_tax_rate ?? 6.25;
           $('#default-deposit').value = quotes.default_deposit ?? 50;
+          $('#show-bundles').checked = quotes.show_bundles === true;
         }
         
         if (settings.invoices) {
@@ -1270,7 +1278,8 @@
       const value = {
         default_valid_days: Number.isFinite(validDays) ? validDays : 30,
         default_tax_rate: Number.isFinite(taxRate) ? taxRate : 6.25,
-        default_deposit: Number.isFinite(deposit) ? deposit : 50
+        default_deposit: Number.isFinite(deposit) ? deposit : 50,
+        show_bundles: $('#show-bundles').checked
       };
       await saveSetting('quotes', value);
     });
@@ -3982,6 +3991,7 @@
             $('#default-valid-days').value = quotes.default_valid_days ?? 30;
             $('#default-tax-rate').value = quotes.default_tax_rate ?? 6.25;
             $('#default-deposit').value = quotes.default_deposit ?? 50;
+            $('#show-bundles').checked = quotes.show_bundles === true;
             return;
           }
           // Handle dashboard settings
