@@ -3,6 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Time Clock">
   <title>Time Clock | YourCRM</title>
   <link rel="stylesheet" href="/css/styles.css?v=41">
 </head>
@@ -630,12 +634,76 @@
 
     // ---------- render ----------
 
+    // The address of this page, to text or email to the crew
+    const CLOCK_URL = window.location.origin + '/admin/time-clock.html';
+
+    async function copyClockLink() {
+      try {
+        await navigator.clipboard.writeText(CLOCK_URL);
+        showToast('Link copied. Send it to your crew: they sign in once, then it opens to the time clock.', 'success', 6000);
+      } catch (e) {
+        // clipboard not allowed (older browser, or not a secure page): show the link to copy by hand
+        const content = createElement('div');
+        content.innerHTML = `<p style="margin-bottom:var(--space-sm);">Copy this link:</p>
+          <input type="text" class="form-input" readonly value="${esc(CLOCK_URL)}" id="tc-link-box">`;
+        const closeBtn = createElement('button', { className: 'btn btn-primary', textContent: 'Done' });
+        const modal = createModal({ title: 'Time Clock link', content, footer: closeBtn });
+        closeBtn.onclick = () => closeModal(modal);
+        setTimeout(() => { const box = document.getElementById('tc-link-box'); if (box) { box.focus(); box.select(); } }, 300);
+      }
+    }
+
+    // Phones can't be told to add an icon; each one has its own two taps. Show the steps for this phone first.
+    function showHomeScreenHelp() {
+      const ua = navigator.userAgent || '';
+      const isIOS = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+      const isAndroid = /Android/i.test(ua);
+      const standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+      const iphone = `
+        <div class="tc-help-block">
+          <div class="tc-help-title">iPhone or iPad (Safari)</div>
+          <ol>
+            <li>Tap the <strong>Share</strong> button (the square with an arrow pointing up).</li>
+            <li>Scroll down and tap <strong>Add to Home Screen</strong>.</li>
+            <li>Tap <strong>Add</strong>.</li>
+          </ol>
+        </div>`;
+      const android = `
+        <div class="tc-help-block">
+          <div class="tc-help-title">Android (Chrome)</div>
+          <ol>
+            <li>Tap the <strong>three dots</strong> at the top right.</li>
+            <li>Tap <strong>Add to Home screen</strong>.</li>
+            <li>Tap <strong>Add</strong>.</li>
+          </ol>
+        </div>`;
+      const computer = `
+        <div class="tc-help-block">
+          <div class="tc-help-title">Computer</div>
+          <p style="margin:0;">Bookmark this page (Ctrl+D, or Cmd+D on a Mac), or use <strong>Copy link</strong> to send it to your phone.</p>
+        </div>`;
+      const content = createElement('div');
+      content.innerHTML = `
+        ${standalone ? '<p style="margin-bottom:var(--space-md);"><strong>This is already open from your home screen.</strong></p>' : ''}
+        <p style="margin-bottom:var(--space-md);">Put the Time Clock on your phone's home screen so it opens with one tap, like an app. Do this while you are on this page.</p>
+        ${isIOS ? iphone + android : isAndroid ? android + iphone : computer + iphone + android}
+        <p class="text-muted text-sm" style="margin-top:var(--space-md);">The first time you open it you may be asked to sign in. After that it goes straight to the clock.</p>`;
+      const closeBtn = createElement('button', { className: 'btn btn-primary', textContent: 'Done' });
+      const modal = createModal({ title: 'Add to Home Screen', content, footer: closeBtn });
+      closeBtn.onclick = () => closeModal(modal);
+    }
+
     function renderHeader() {
       const box = document.getElementById('tc-header-actions');
       if (!box) return;
-      box.innerHTML = TC.canManage() ? `
+      box.innerHTML = `
+        <button class="btn btn-secondary btn-sm" id="tc-copy-link" title="Copy the link to this page, to text or email to your crew">Copy link</button>
+        <button class="btn btn-secondary btn-sm" id="tc-home-screen" title="How to put the Time Clock on a phone's home screen">Add to Home Screen</button>`
+        + (TC.canManage() ? `
         <a class="btn btn-secondary btn-sm" href="/admin/timesheets.html">Timesheets</a>
-        <button class="btn btn-secondary btn-sm" id="tc-enter-kiosk" title="Turn this device into a shared time clock">Kiosk mode</button>` : '';
+        <button class="btn btn-secondary btn-sm" id="tc-enter-kiosk" title="Turn this device into a shared time clock">Kiosk mode</button>` : '');
+      document.getElementById('tc-copy-link').addEventListener('click', copyClockLink);
+      document.getElementById('tc-home-screen').addEventListener('click', showHomeScreenHelp);
       const k = document.getElementById('tc-enter-kiosk');
       if (k) k.addEventListener('click', async () => {
         // leaving kiosk mode takes a manager's Time Clock PIN, so make sure this manager has one
@@ -713,6 +781,11 @@
     .tc-done { text-align:center; padding:var(--space-2xl, 48px) 0; }
     .tc-done-mark { width:96px; height:96px; border-radius:50%; color:#fff; font-size:3rem; display:flex; align-items:center;
       justify-content:center; margin:0 auto var(--space-lg); }
+    .tc-help-block { padding:var(--space-md); background:var(--color-bg-soft); border-radius:var(--radius-md, 8px); margin-bottom:var(--space-sm); }
+    .tc-help-title { font-weight:600; margin-bottom:6px; }
+    .tc-help-block ol { margin:0; padding-left:1.3em; }
+    .tc-help-block li { padding:2px 0; }
+    #tc-header-actions { flex-wrap:wrap; }
     @media (max-width: 520px) { .tc-actions { grid-template-columns:1fr; } .tc-clock { font-size:2.2rem; } }
   </style>
 </body>
