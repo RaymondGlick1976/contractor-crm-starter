@@ -63,6 +63,10 @@ All email goes through Resend via helpers in `netlify/functions/utils.js` (`plat
 - Cache-busting is manual: `styles.css?v=40`, `utils.js?v=40`. Bump the number when you change those files.
 - No build step. Don't introduce a bundler, framework, or TypeScript unless the owner asks.
 
+## Time clock
+
+`public/admin/time-clock.html` (everyone) and `timesheets.html` (roles with Manage Users or Manage Time Clock) share `public/js/time-clock.js`. One `time_entries` row per stretch of work or break; `clock_out = null` means "in that stretch now", and a unique index allows one open stretch per person. Punches go through the `time_clock_punch()` database function (database clock, close-and-open in one step) rather than direct inserts. Entries are never deleted: removing one sets `voided_at`, and every manager change is logged in `time_entry_edits` with a reason. Kiosk mode (`localStorage.time_clock_kiosk`) locks a shared tablet to the clock; people identify with `app_users.pin`, set on Edit Team Member. Settings live in `settings.time_clock`.
+
 ## Database changes
 
 1. Add a new numbered file `database/08-description.sql` (never edit an already-applied file in a way that wouldn't re-run cleanly — prefer `ADD COLUMN IF NOT EXISTS`, `CREATE OR REPLACE FUNCTION`, etc.).

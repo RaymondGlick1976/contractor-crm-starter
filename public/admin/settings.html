@@ -239,6 +239,7 @@
               <select id="startup-page-select" class="form-input">
                 <option value="today">Today</option>
                 <option value="team-chat">Team Chat</option>
+                <option value="time-clock">Time Clock</option>
                 <option value="dashboard">Dashboard</option>
                 <option value="pipeline">Deals Pipeline</option>
               </select>
@@ -711,6 +712,19 @@
           </div>
         </div>
         
+        <!-- Time Clock -->
+        <div class="card mb-xl">
+          <div class="card-header">
+            <h3 class="card-title">Time Clock</h3>
+          </div>
+          <div class="card-body">
+            <p style="color: var(--color-text-light); margin-bottom: var(--space-lg);">
+              Every team member can clock in and out on the Time Clock page. For a shared tablet (Kiosk mode), give each person a Time Clock PIN: Edit their name above. Choose which deals they can put their time on, and whether to track labor cost.
+            </p>
+            <div id="time-clock-settings"><div class="loading-spinner"></div></div>
+          </div>
+        </div>
+
         </div>
 
         <div class="settings-tab-panel" id="settings-panel-notifications" data-tab="notifications" role="tabpanel" hidden>
@@ -1229,7 +1243,7 @@
         const { data } = await supabase.from('settings').select('value').eq('key', 'startup_page').maybeSingle();
         const sel = $('#startup-page-select');
         const page = data && data.value && data.value.page;
-        if (sel) sel.value = ['today', 'team-chat', 'dashboard', 'pipeline'].includes(page) ? page : 'today';
+        if (sel) sel.value = ['today', 'team-chat', 'time-clock', 'dashboard', 'pipeline'].includes(page) ? page : 'today';
       } catch (e) { console.error('Startup page load error:', e); }
     }
 
@@ -2691,7 +2705,8 @@
         can_view_quotes: 'View Quotes',
         can_edit_quotes: 'Edit Quotes',
         can_view_invoices: 'View Invoices',
-        can_send_invoices: 'Send Invoices'
+        can_send_invoices: 'Send Invoices',
+        can_manage_time: 'Manage Time Clock'
       };
       
       container.innerHTML = `
@@ -2730,6 +2745,8 @@
       const roleOptions = appRoles.map(r =>
         `<option value="${r.id}" ${user?.role_id === r.id ? 'selected' : ''}>${escapeHtml(r.name)}</option>`
       ).join('');
+      // Pay rates: only when Settings > Team > Time Clock is set to "Hours and labor cost", and only for people who can see financials
+      const showPayRate = !!(settings.time_clock && settings.time_clock.track_labor_cost) && hasPermission('can_view_financials');
 
       const content = createElement('div');
       content.innerHTML = `
@@ -2762,6 +2779,18 @@
             ${roleOptions}
           </select>
         </div>
+        ${isEdit ? `
+        <div class="form-group">
+          <label class="form-label">Time Clock PIN</label>
+          <input type="password" id="user-pin" class="form-input" inputmode="numeric" autocomplete="new-password" maxlength="10" placeholder="${user.pin ? 'Leave blank to keep the current PIN' : '4-10 digits'}" style="max-width: 280px;">
+          <div class="form-help">${user.pin ? 'A PIN is set.' : 'No PIN yet.'} This person types it on the shared time clock (Kiosk mode) to clock in and out. It is not their sign-in password.</div>
+        </div>` : ''}
+        ${isEdit && showPayRate ? `
+        <div class="form-group">
+          <label class="form-label">Hourly Pay Rate</label>
+          <input type="number" id="user-hourly-rate" class="form-input" min="0" step="0.01" value="${user.hourly_rate ?? ''}" placeholder="0.00" style="max-width: 180px;">
+          <div class="form-help">Used to work out labor cost on timesheets and deals. A new rate applies to time clocked from now on.</div>
+        </div>` : ''}
       `;
 
       const footer = createElement('div', { className: 'flex justify-end gap-md' });
@@ -2790,8 +2819,20 @@
               const newRole = appRoles.find(r => r.id === role_id);
               if (!newRole?.can_manage_users) { showToast('You can\'t remove your own user-management access', 'error'); return; }
             }
+            const changes = { name, role_id, sender_email };
+            const pin = (($('#user-pin') || {}).value || '').trim();
+            if (pin) {
+              if (pin.length < 4 || !/^\d+$/.test(pin)) { showToast('The Time Clock PIN must be 4-10 digits', 'error'); return; }
+              changes.pin = pin;
+            }
+            if (showPayRate) {
+              const rateText = $('#user-hourly-rate').value.trim();
+              const rate = rateText === '' ? null : Number(rateText);
+              if (rate !== null && (!isFinite(rate) || rate < 0)) { showToast('Enter a valid hourly pay rate', 'error'); return; }
+              changes.hourly_rate = rate;
+            }
             const { error } = await supabase.from('app_users')
-              .update({ name, role_id, sender_email })
+              .update(changes)
               .eq('id', user.id);
             if (error) throw error;
             showToast('Team member updated', 'success');
@@ -2888,6 +2929,11 @@
         { key: 'can_view_invoices', label: 'View Invoices', desc: 'Can see the invoices page', section: 'Invoices' },
         { key: 'can_send_invoices', label: 'Send Invoices', desc: 'Can edit invoices and send, resend or text them to customers', section: 'Invoices' }
       ];
+      // Shown once the time clock database update has been run (the column exists on roles)
+      const hasTimeClock = appRoles.some(r => 'can_manage_time' in r);
+      if (hasTimeClock) {
+        permissions.push({ key: 'can_manage_time', label: 'Manage Time Clock', desc: 'Can open Timesheets, add and fix time entries, and turn Kiosk mode on and off. Roles with Manage Users can always do this. Everyone can clock in and out without it.', section: 'Time Clock' });
+      }
       
       // Group permissions by section
       const sections = {};
@@ -2969,6 +3015,7 @@
           can_view_invoices: $('#perm-can_view_invoices').checked,
           can_send_invoices: $('#perm-can_send_invoices').checked
         };
+        if (hasTimeClock) data.can_manage_time = $('#perm-can_manage_time').checked;
         
         try {
           const supabase = await app.waitForSupabase();
@@ -4267,6 +4314,165 @@
       }));
       show((location.hash || '').replace('#', ''));
       window.addEventListener('hashchange', () => show((location.hash || '').replace('#', '')));
+    })();
+  </script>
+  <script src="/js/searchable-select.js"></script>
+  <script src="/js/time-clock.js"></script>
+  <script>
+    // ==========================================
+    // TIME CLOCK SETTINGS (Team tab). Stored as settings.time_clock.
+    // ==========================================
+    (function () {
+      const TC = window.TimeClock;
+      const esc = TC.esc;
+      let tc = TC.mergeSettings(null);
+      let stages = [], allDeals = [], extra = [];
+      let ready = true;
+
+      async function loadTimeClockSettings() {
+        const box = document.getElementById('time-clock-settings');
+        if (!box) return;
+        try {
+          const supabase = await app.waitForSupabase();
+          // has the database update been run?
+          const probe = await supabase.from('time_entries').select('id').limit(1);
+          ready = !(probe.error && TC.isMissingTable(probe.error));
+          tc = await TC.loadSettings();
+          const { data: stagesRaw } = await supabase.from('job_stages').select('*').order('sort_order');
+          stages = stagesRaw || [];
+          const { data: deals } = await supabase.from('jobs').select('*').order('created_at', { ascending: false }).limit(1000);
+          allDeals = await TC.labelJobs(deals || []);
+          extra = (tc.extra_job_ids || []).filter(id => allDeals.some(d => d.id === id));
+          renderTimeClockSettings();
+        } catch (err) {
+          console.error('Time clock settings load error:', err);
+          box.innerHTML = '<p class="text-muted">Could not load the time clock settings.</p>';
+        }
+      }
+
+      function renderExtra() {
+        const list = document.getElementById('tc-extra-list');
+        if (!list) return;
+        list.innerHTML = extra.length ? extra.map(id => {
+          const d = allDeals.find(x => x.id === id);
+          return `<div style="display:flex;align-items:center;gap:var(--space-sm);padding:6px 10px;background:var(--color-bg-soft);border-radius:var(--radius-sm);">
+            <span style="flex:1;">${esc(d ? d.label : 'Deal')}</span>
+            <button type="button" class="btn btn-ghost btn-sm text-danger" data-remove-extra="${id}" title="Take off the time clock">×</button>
+          </div>`;
+        }).join('') : '<div class="text-muted text-sm">No deals added by hand.</div>';
+        list.querySelectorAll('[data-remove-extra]').forEach(b => b.addEventListener('click', () => {
+          extra = extra.filter(id => id !== b.dataset.removeExtra);
+          renderExtra();
+        }));
+      }
+
+      function renderTimeClockSettings() {
+        const box = document.getElementById('time-clock-settings');
+        const chosen = TC.stageIdsFor(tc, stages);
+        box.innerHTML = `
+          ${ready ? '' : '<div style="padding:var(--space-md);background:#fef3c7;border-radius:var(--radius-md);margin-bottom:var(--space-lg);">The database update for the time clock has not been run yet. These settings can be saved now; the Time Clock page works once <code>database/15-time-clock.sql</code> has been run.</div>'}
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:var(--space-md);max-width:640px;">
+            <div class="form-group">
+              <label class="form-label" for="tc-job-word">What you call a job</label>
+              <input type="text" id="tc-job-word" class="form-input" maxlength="30" value="${esc(tc.job_word)}">
+              <div class="form-help">The word shown on the clock, e.g. Invoice, Job, Shop Order.</div>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="tc-general-label">Name for general time</label>
+              <input type="text" id="tc-general-label" class="form-input" maxlength="40" value="${esc(tc.general_label)}">
+              <div class="form-help">For time that is not for one deal: cleanup, maintenance, meetings.</div>
+            </div>
+          </div>
+
+          <div class="form-group" style="margin-top:var(--space-md);">
+            <label class="form-label">Deals in production</label>
+            <div class="form-help" style="margin-bottom:var(--space-sm);">Deals in the ticked stages show in the job list on the time clock. A deal drops off the list by itself when it moves to a stage that is not ticked.</div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:4px 18px;">
+              ${stages.map(st => `
+                <label style="display:flex;align-items:center;gap:var(--space-sm);padding:4px 0;cursor:pointer;">
+                  <input type="checkbox" name="tc-stage" value="${esc(st.stage_id)}" ${chosen.includes(st.stage_id) ? 'checked' : ''}>
+                  <span style="width:12px;height:12px;background:${esc(st.color || '#999')};border-radius:50%;display:inline-block;"></span>
+                  <span>${esc(st.label)}</span>
+                </label>`).join('') || '<div class="text-muted">No pipeline stages found.</div>'}
+            </div>
+          </div>
+
+          <div class="form-group" style="margin-top:var(--space-md);max-width:640px;">
+            <label class="form-label">Add a deal by hand</label>
+            <div class="form-help" style="margin-bottom:var(--space-sm);">For a deal people need to clock time on that is not in one of the ticked stages. It stays on the list until you take it off here.</div>
+            <div style="display:flex;gap:var(--space-sm);">
+              <div style="flex:1;"><select id="tc-extra-select" class="form-select">
+                <option value="">-- Pick a deal --</option>
+                ${allDeals.map(d => `<option value="${d.id}">${esc(d.label)}</option>`).join('')}
+              </select></div>
+              <button type="button" class="btn btn-secondary" id="tc-extra-add">Add</button>
+            </div>
+            <div id="tc-extra-list" style="display:flex;flex-direction:column;gap:6px;margin-top:var(--space-sm);"></div>
+          </div>
+
+          <div class="form-group" style="margin-top:var(--space-md);">
+            <label class="form-label">What to track</label>
+            <label style="display:flex;align-items:flex-start;gap:var(--space-sm);padding:4px 0;cursor:pointer;">
+              <input type="radio" name="tc-track" value="hours" ${tc.track_labor_cost ? '' : 'checked'} style="margin-top:3px;">
+              <span><strong>Hours only</strong><br><span class="text-muted text-sm">Timesheets and deals show hours. No pay rates anywhere.</span></span>
+            </label>
+            <label style="display:flex;align-items:flex-start;gap:var(--space-sm);padding:4px 0;cursor:pointer;">
+              <input type="radio" name="tc-track" value="cost" ${tc.track_labor_cost ? 'checked' : ''} style="margin-top:3px;">
+              <span><strong>Hours and labor cost</strong><br><span class="text-muted text-sm">Adds an Hourly Pay Rate to each team member (Edit their name above) and shows labor cost on timesheets and deals, only to roles with View Financials.</span></span>
+            </label>
+          </div>
+
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:var(--space-md);max-width:640px;margin-top:var(--space-md);">
+            <div class="form-group">
+              <label class="form-label" for="tc-week-start">Work week starts on</label>
+              <select id="tc-week-start" class="form-select">
+                <option value="0" ${tc.week_start === 0 ? 'selected' : ''}>Sunday</option>
+                <option value="1" ${tc.week_start === 1 ? 'selected' : ''}>Monday</option>
+              </select>
+              <div class="form-help">Overtime is counted over 40 hours in this week.</div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Breaks</label>
+              <label class="form-check" style="margin:0;">
+                <input type="checkbox" id="tc-paid-breaks" ${tc.paid_breaks ? 'checked' : ''}>
+                <span class="form-check-label">Count breaks as paid time</span>
+              </label>
+              <div class="form-help">Left off, time on a break is recorded but not added to paid hours.</div>
+            </div>
+          </div>
+
+          <button type="button" class="btn btn-primary mt-lg" id="tc-save">Save Time Clock Settings</button>`;
+
+        const sel = document.getElementById('tc-extra-select');
+        if (window.makeSearchable) makeSearchable(sel, { placeholder: 'Search deal, customer or invoice number...' });
+        document.getElementById('tc-extra-add').addEventListener('click', () => {
+          const id = sel.value;
+          if (!id) { showToast('Pick a deal first', 'error'); return; }
+          if (!extra.includes(id)) extra.push(id);
+          sel.value = '';
+          sel.dispatchEvent(new Event('change'));
+          renderExtra();
+        });
+        document.getElementById('tc-save').addEventListener('click', saveTimeClockSettings);
+        renderExtra();
+      }
+
+      async function saveTimeClockSettings() {
+        const value = {
+          stages: [...document.querySelectorAll('input[name="tc-stage"]:checked')].map(cb => cb.value),
+          extra_job_ids: extra.slice(),
+          general_label: document.getElementById('tc-general-label').value.trim() || TC.DEFAULTS.general_label,
+          job_word: document.getElementById('tc-job-word').value.trim() || TC.DEFAULTS.job_word,
+          track_labor_cost: document.querySelector('input[name="tc-track"]:checked').value === 'cost',
+          paid_breaks: document.getElementById('tc-paid-breaks').checked,
+          week_start: Number(document.getElementById('tc-week-start').value) === 1 ? 1 : 0
+        };
+        await saveSetting('time_clock', value);
+        tc = TC.mergeSettings(value);
+        settings.time_clock = value;   // so the user form shows or hides the pay rate right away
+      }
+
+      document.addEventListener('DOMContentLoaded', loadTimeClockSettings);
     })();
   </script>
 </body>

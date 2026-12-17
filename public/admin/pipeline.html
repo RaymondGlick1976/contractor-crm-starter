@@ -439,6 +439,10 @@
           <div class="deal-view-section-title">Team Chat</div>
           <div id="deal-view-team-chat-content"></div>
         </div>
+        <div id="deal-view-time" class="deal-view-section" style="display:none;">
+          <div class="deal-view-section-title">Time Clock</div>
+          <div id="deal-view-time-content"></div>
+        </div>
         <div id="deal-view-chat" class="deal-view-section" style="display:none;">
           <div class="deal-view-section-title">Website chat</div>
           <div id="deal-view-chat-content" class="chat-transcript"></div>
@@ -590,6 +594,7 @@
   
   <script src="/js/utils.js"></script>
   <script src="/js/team-chat.js"></script>
+  <script src="/js/time-clock.js"></script>
   <script>
     let deals = [], stages = [], customers = [], quotes = [], invoices = [], appointments = [], appointmentTypes = [], eventTypes = [], dealEvents = [], emailTemplates = [], dealItemTypes = [], finishTypes = [];
     let currentDealEvents = [], currentDealItems = [], currentDealFinishes = [], currentPunchItems = [], draggedDeal = null;
@@ -1446,6 +1451,9 @@
       if (!window.TeamChat) return;
       dealTeamChat = TeamChat.mount($('#deal-view-team-chat-content'), { jobId: deal.id, listHeight: '280px' });
       dealTeamChatJobId = deal.id;
+      // Hours clocked on this deal (the section stays hidden until someone has clocked time on it)
+      $('#deal-view-time').style.display = 'none';
+      if (window.TimeClock) TimeClock.mountDealHours($('#deal-view-time-content'), deal.id, { section: $('#deal-view-time') });
     }
 
     function unmountDealTeamChat() {

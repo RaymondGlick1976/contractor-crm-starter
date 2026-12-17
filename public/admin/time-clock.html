@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Time Clock | YourCRM</title>
+  <link rel="stylesheet" href="/css/styles.css?v=41">
+</head>
+<body>
+  <div class="app-layout">
+    <!-- Sidebar -->
+    <aside class="app-sidebar">
+      <div class="sidebar-logo">
+        <img data-brand-logo src="" alt="Company Logo" style="height: 40px; filter: brightness(0) invert(1); display: none;">
+      </div>
+
+      <nav>
+        <ul class="sidebar-nav">
+          <li class="sidebar-nav-item"><a href="/admin/today.html" class="sidebar-nav-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>Today</a></li>
+          <li class="sidebar-nav-item">
+            <a href="/admin/index.html" class="sidebar-nav-link">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="3" y="3" width="7" height="7"/>
+                <rect x="14" y="3" width="7" height="7"/>
+                <rect x="14" y="14" width="7" height="7"/>
+                <rect x="3" y="14" width="7" height="7"/>
+              </svg>
+              Dashboard
+            </a>
+          </li>
+          <li class="sidebar-nav-item">
+            <a href="/admin/pipeline.html" class="sidebar-nav-link">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="8" y1="6" x2="21" y2="6"/>
+                <line x1="8" y1="12" x2="21" y2="12"/>
+                <line x1="8" y1="18" x2="21" y2="18"/>
+                <line x1="3" y1="6" x2="3.01" y2="6"/>
+                <line x1="3" y1="12" x2="3.01" y2="12"/>
+                <line x1="3" y1="18" x2="3.01" y2="18"/>
+              </svg>
+              Deals Pipeline
+            </a>
+          </li>
+          <li class="sidebar-nav-item">
+            <a href="/admin/pipeline.html?view=calendar" class="sidebar-nav-link">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
+                <line x1="16" y1="2" x2="16" y2="6"/>
+                <line x1="8" y1="2" x2="8" y2="6"/>
+                <line x1="3" y1="10" x2="21" y2="10"/>
+              </svg>
+              Calendar
+            </a>
+          </li>
+
+          <li class="sidebar-nav-item">
+            <a href="/admin/customers.html" class="sidebar-nav-link">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/>
+                <circle cx="9" cy="7" r="4"/>
+                <path d="M23 21v-2a4 4 0 00-3-3.87"/>
+                <path d="M16 3.13a4 4 0 010 7.75"/>
+              </svg>
+              Customers
+            </a>
+          </li>
+          <li class="sidebar-nav-item">
+            <a href="/admin/vendors.html" class="sidebar-nav-link">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>
+              </svg>
+              Vendors
+            </a>
+          </li>
+          <li class="sidebar-nav-item">
+            <a href="/admin/quotes.html" class="sidebar-nav-link">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
+                <path d="M14 2v6h6"/>
+                <line x1="16" y1="13" x2="8" y2="13"/>
+                <line x1="16" y1="17" x2="8" y2="17"/>
+              </svg>
+              Quotes
+            </a>
+          </li>
+          <li class="sidebar-nav-item">
+            <a href="/admin/invoices.html" class="sidebar-nav-link">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
+                <line x1="16" y1="2" x2="16" y2="6"/>
+                <line x1="8" y1="2" x2="8" y2="6"/>
+                <line x1="3" y1="10" x2="21" y2="10"/>
+              </svg>
+              Invoices
+            </a>
+          </li>
+          <li class="sidebar-nav-item">
+            <a href="/admin/payments.html" class="sidebar-nav-link">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="12" y1="1" x2="12" y2="23"/>
+                <path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>
+              </svg>
+              Payments
+            </a>
+          </li>
+          <li class="sidebar-nav-item">
+            <a href="/admin/punch-list.html" class="sidebar-nav-link">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M9 11l3 3L22 4"/>
+                <path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/>
+              </svg>
+              Punch List
+            </a>
+          </li>
+        </ul>
+
+        <div class="sidebar-section">
+          <div class="sidebar-section-title">Bookkeeping</div>
+          <ul class="sidebar-nav">
+            <li class="sidebar-nav-item"><a href="/admin/banking.html" class="sidebar-nav-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M3 10h18"/><path d="M5 6l7-3 7 3"/><path d="M4 10v11"/><path d="M20 10v11"/><path d="M8 14v3"/><path d="M12 14v3"/><path d="M16 14v3"/></svg>Banking</a></li>
+            <li class="sidebar-nav-item"><a href="/admin/reports.html" class="sidebar-nav-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.21 15.89A10 10 0 118 2.83"/><path d="M22 12A10 10 0 0012 2v10z"/></svg>Reports</a></li>
+          </ul>
+        </div>
+        <div class="sidebar-section">
+          <div class="sidebar-section-title">Lead Capture</div>
+          <ul class="sidebar-nav">
+            <li class="sidebar-nav-item"><a href="/admin/booking-forms.html" class="sidebar-nav-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="10" y1="9" x2="8" y2="9"/></svg>Booking Forms</a></li>
+            <li class="sidebar-nav-item"><a href="/schedule" target="_blank" class="sidebar-nav-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>Online Scheduling</a></li>
+            <li class="sidebar-nav-item"><a href="/admin/bulk-email.html" class="sidebar-nav-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/><line x1="2" y1="20" x2="8" y2="14"/><line x1="22" y1="20" x2="16" y2="14"/></svg>Bulk Email</a></li>
+            <li class="sidebar-nav-item"><a href="/admin/sequences.html" class="sidebar-nav-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/><polyline points="16 17 18 19 22 15"/></svg>Email Sequences</a></li>
+          </ul>
+        </div>
+        <div class="sidebar-section">
+          <div class="sidebar-section-title">Catalog</div>
+          <ul class="sidebar-nav">
+            <li class="sidebar-nav-item">
+              <a href="/admin/catalog.html" class="sidebar-nav-link">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M20.59 13.41l-7.17 7.17a2 2 0 01-2.83 0L2 12V2h10l8.59 8.59a2 2 0 010 2.82z"/>
+                  <line x1="7" y1="7" x2="7.01" y2="7"/>
+                </svg>
+                Custom Library
+              </a>
+            </li>
+            <li class="sidebar-nav-item">
+              <a href="/admin/pricing-attributes.html" class="sidebar-nav-link">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>
+                </svg>
+                Pricing Attributes
+              </a>
+            </li>
+          </ul>
+        </div>
+
+        <div class="sidebar-section">
+          <div class="sidebar-section-title">Settings</div>
+          <ul class="sidebar-nav">
+            <li class="sidebar-nav-item"><a href="/admin/email-templates.html" class="sidebar-nav-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>Email Templates</a></li>
+          </ul>
+          <ul class="sidebar-nav">
+            <li class="sidebar-nav-item">
+              <a href="/admin/settings.html" class="sidebar-nav-link">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="12" cy="12" r="3"/>
+                  <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z"/>
+                </svg>
+                Settings
+              </a>
+            </li>
+          </ul>
+        </div>
+      </nav>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="app-main">
+      <header class="app-header">
+        <h2>Time Clock</h2>
+        <div id="tc-header-actions" style="display:flex;gap:var(--space-sm);margin-left:var(--space-lg);"></div>
+      </header>
+
+      <div class="app-content">
+        <div id="tc-root"><div class="loading-spinner" style="margin:40px auto;"></div></div>
+      </div>
+    </main>
+  </div>
+
+  <script src="/js/utils.js"></script>
+  <script src="/js/searchable-select.js"></script>
+  <script src="/js/time-clock.js"></script>
+  <script>
+    const TC = window.TimeClock;
+    const KIOSK_KEY = 'time_clock_kiosk';
+    const IDLE_MS = 45000;          // kiosk goes back to the name list after this long untouched
+    const DONE_MS = 4500;           // how long the "you're clocked in" message stays up
+    const REFRESH_MS = 30000;
+
+    const root = document.getElementById('tc-root');
+    let settings = TC.mergeSettings(null);
+    let jobs = [];
+    let people = [];
+    let kiosk = localStorage.getItem(KIOSK_KEY) === '1';
+    let view = 'home';              // kiosk: 'home' | 'pin' | 'person' | 'done' | 'exit'
+    let person = null;              // who is at the clock right now: { id, name }
+    let pinBuffer = '';
+    let idleTimer = null, doneTimer = null, clockTimer = null;
+    let busy = false;
+    let setupMissing = false;
+
+    const esc = TC.esc;
+    const me = () => getCurrentUser() || {};
+
+    // ---------- load ----------
+
+    async function loadAll() {
+      try {
+        settings = await TC.loadSettings();
+        const [j, p] = await Promise.all([TC.loadJobs(settings), TC.loadPeople()]);
+        jobs = j; people = p; setupMissing = false;
+      } catch (err) {
+        console.error('Time clock load error:', err);
+        if (TC.isMissingTable(err)) setupMissing = true;
+        else showToast('Could not load the time clock: ' + (err.message || err), 'error');
+      }
+    }
+
+    async function refreshPeople() {
+      try { people = await TC.loadPeople(); } catch (e) { /* keep the last list */ }
+    }
+
+    // ---------- shared pieces ----------
+
+    function statusOf(p) {
+      if (!p.open) return { key: 'out', text: 'Clocked out', color: '#9ca3af' };
+      if (p.open.entry_type === 'break') return { key: 'break', text: 'On break', color: '#f59e0b' };
+      return { key: 'in', text: p.open.job_id ? (p.open.job_label || 'Working') : settings.general_label, color: '#10b981' };
+    }
+
+    function jobOptionsHtml(selectedId) {
+      // general time has its own value so it shows in the type-to-search list like any job
+      return `<option value="__general__" ${selectedId ? '' : 'selected'}>${esc(settings.general_label)}</option>`
+        + jobs.map(j => `<option value="${j.id}" ${j.id === selectedId ? 'selected' : ''}>${esc(j.label)}</option>`).join('');
+    }
+
+    function pickedJob(selectEl) {
+      const id = selectEl && selectEl.value;
+      return id && id !== '__general__' ? jobs.find(j => j.id === id) || null : null;
+    }
+
+    // The clock for one person: what they are doing, their hours, and the buttons that fit
+    async function renderPersonPanel(container, p, source) {
+      container.innerHTML = '<div class="loading-spinner" style="margin:30px auto;"></div>';
+      let entries = [];
+      try {
+        const weekStart = TC.weekStartOf(new Date(), settings.week_start);
+        entries = await TC.loadEntries({ from: weekStart, to: TC.addDays(weekStart, 7), userId: p.id });
+        // a punch left open from an earlier week still has to show up
+        const fresh = (await TC.loadPeople()).find(x => x.id === p.id);
+        people = people.map(x => x.id === p.id && fresh ? fresh : x);
+        p.open = fresh ? fresh.open : null;
+      } catch (err) {
+        container.innerHTML = `<p class="text-danger">Could not load hours: ${esc(err.message || err)}</p>`;
+        return;
+      }
+
+      const now = new Date();
+      const todayKey = TC.dayKey(now);
+      const summary = TC.summarize(entries, settings, now)[0];
+      const today = summary && summary.days[todayKey] ? summary.days[todayKey] : { paid: 0, breaks: 0 };
+      const weekPaid = summary ? summary.paid : 0;
+      const open = p.open;
+      const st = statusOf(p);
+      const todays = entries.filter(e => TC.dayKey(e.clock_in) === todayKey);
+
+      // Forgot to clock out: ask when they left before anything else
+      if (open && TC.isStaleOpen(open, now)) {
+        renderForgot(container, p, open, source);
+        return;
+      }
+
+      let actions = '';
+      if (!open) {
+        actions = `
+          <div class="form-group" style="margin-bottom:var(--space-md);">
+            <label class="form-label">${esc(settings.job_word)}</label>
+            <select id="tc-job" class="form-select">${jobOptionsHtml('')}</select>
+            <div class="form-help">Leave on "${esc(settings.general_label)}" for time that is not for one ${esc(settings.job_word.toLowerCase())}.</div>
+          </div>
+          <button class="btn btn-success btn-lg tc-big" data-act="in">Clock In</button>`;
+      } else if (open.entry_type === 'work') {
+        actions = `
+          <div class="tc-actions">
+            <button class="btn btn-secondary btn-lg tc-big" data-act="break_start">Start Break</button>
+            <button class="btn btn-danger btn-lg tc-big" data-act="out">Clock Out</button>
+          </div>
+          <div style="margin-top:var(--space-lg);padding-top:var(--space-md);border-top:1px solid var(--color-border);">
+            <label class="form-label">Switch to another ${esc(settings.job_word.toLowerCase())}</label>
+            <div style="display:flex;gap:var(--space-sm);flex-wrap:wrap;">
+              <div style="flex:1;min-width:220px;"><select id="tc-job" class="form-select">${jobOptionsHtml(open.job_id || '')}</select></div>
+              <button class="btn btn-primary" data-act="switch">Switch</button>
+            </div>
+          </div>`;
+      } else {
+        actions = `
+          <div class="tc-actions">
+            <button class="btn btn-success btn-lg tc-big" data-act="break_end">End Break</button>
+            <button class="btn btn-danger btn-lg tc-big" data-act="out">Clock Out</button>
+          </div>`;
+      }
+
+      container.innerHTML = `
+        <div class="tc-status">
+          <span class="tc-dot" style="background:${st.color};"></span>
+          <div>
+            <div style="font-size:1.25rem;font-weight:600;">${esc(p.name)}</div>
+            <div class="text-muted">${open
+              ? `${open.entry_type === 'break' ? 'On break' : 'Working on ' + esc(st.text)} since ${TC.fmtTime(open.clock_in)} (${TC.fmtDuration(TC.entryMinutes(open, now))})`
+              : 'Clocked out'}</div>
+          </div>
+        </div>
+        <div class="tc-totals">
+          <div><div class="text-muted text-sm">Today</div><div class="tc-total">${TC.fmtDuration(today.paid)}</div></div>
+          <div><div class="text-muted text-sm">This week</div><div class="tc-total">${TC.fmtDuration(weekPaid)}</div></div>
+          ${today.breaks ? `<div><div class="text-muted text-sm">Breaks today</div><div class="tc-total">${TC.fmtDuration(today.breaks)}</div></div>` : ''}
+        </div>
+        ${actions}
+        ${todays.length ? `
+          <div style="margin-top:var(--space-lg);">
+            <div class="text-muted text-sm" style="margin-bottom:4px;">Today's punches</div>
+            ${todays.map(e => `
+              <div class="tc-row">
+                <span>${TC.fmtTime(e.clock_in)} – ${e.clock_out ? TC.fmtTime(e.clock_out) : 'now'}</span>
+                <span style="flex:1;">${e.entry_type === 'break' ? 'Break' : esc(e.job_id ? (e.job_label || 'Deal') : settings.general_label)}</span>
+                <span>${TC.fmtDuration(TC.entryMinutes(e, now))}</span>
+              </div>`).join('')}
+          </div>` : ''}`;
+
+      const jobSelect = container.querySelector('#tc-job');
+      if (jobSelect && window.makeSearchable) makeSearchable(jobSelect, { placeholder: `Search ${settings.job_word.toLowerCase()} number, name or customer...` });
+
+      container.querySelectorAll('[data-act]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const act = btn.dataset.act;
+          const job = (act === 'in' || act === 'switch') ? pickedJob(jobSelect) : null;
+          if (act === 'switch' && (job ? job.id : null) === (open.job_id || null)) {
+            showToast(`Already on that ${settings.job_word.toLowerCase()}`, 'info');
+            return;
+          }
+          doPunch(container, p, act, job, source);
+        });
+      });
+    }
+
+    async function doPunch(container, p, action, job, source) {
+      if (busy) return;
+      busy = true;
+      container.querySelectorAll('button').forEach(b => { b.disabled = true; });
+      try {
+        await TC.punch(p.id, action, job, source);
+        const messages = {
+          in: `Clocked in${job ? ' on ' + job.label : ''}`,
+          switch: `Now on ${job ? job.label : settings.general_label}`,
+          break_start: 'Break started',
+          break_end: 'Back on the clock',
+          out: 'Clocked out'
+        };
+        await refreshPeople();
+        if (kiosk) showDone(p, messages[action], action === 'out');
+        else { showToast(`${p.name}: ${messages[action]}`, 'success'); render(); }
+      } catch (err) {
+        console.error('Punch error:', err);
+        showToast(err.message || 'That did not go through. Try again.', 'error');
+        await refreshPeople();
+        if (kiosk) renderPersonPanel(container, p, source); else render();
+      } finally {
+        busy = false;
+      }
+    }
+
+    // Someone is still "clocked in" from an earlier day: have them say when they left
+    function renderForgot(container, p, open, source) {
+      const sameDay = TC.dayKey(open.clock_in) === TC.dayKey(new Date());
+      container.innerHTML = `
+        <div class="tc-status">
+          <span class="tc-dot" style="background:#ef4444;"></span>
+          <div>
+            <div style="font-size:1.25rem;font-weight:600;">${esc(p.name)}</div>
+            <div class="text-muted">You did not clock out on ${TC.fmtDay(open.clock_in)}.</div>
+          </div>
+        </div>
+        <p style="margin:var(--space-md) 0;">You clocked in at <strong>${TC.fmtTime(open.clock_in)}</strong>${open.entry_type === 'break' ? ' (on a break)' : ''}.
+          What time did you stop${sameDay ? '' : ' that day'}?</p>
+        <div style="display:flex;gap:var(--space-sm);flex-wrap:wrap;align-items:center;">
+          <input type="time" id="tc-left-time" class="form-input" style="max-width:180px;font-size:1.25rem;">
+          <button class="btn btn-primary btn-lg" id="tc-left-save">Save</button>
+        </div>
+        <div class="form-help" style="margin-top:var(--space-sm);">This is marked for a manager to check. After saving you can clock in for today.</div>`;
+      container.querySelector('#tc-left-save').addEventListener('click', async () => {
+        const val = container.querySelector('#tc-left-time').value;
+        if (!val) { showToast('Enter the time you stopped', 'error'); return; }
+        const [h, m] = val.split(':').map(Number);
+        const start = new Date(open.clock_in);
+        const out = new Date(start);
+        out.setHours(h, m, 0, 0);
+        if (out <= start) out.setDate(out.getDate() + 1);          // worked past midnight
+        if (out > new Date()) { showToast('That time has not happened yet', 'error'); return; }
+        if ((out - start) / 3600000 > 18) { showToast('That would be more than 18 hours. Check the time, or ask a manager to fix it.', 'error'); return; }
+        try {
+          const supabase = await waitForSupabase();
+          const after = { clock_out: out.toISOString(), needs_review: true };
+          const { error } = await supabase.from('time_entries').update(after).eq('id', open.id).is('clock_out', null);
+          if (error) throw error;
+          await TC.logEdit(open.id, 'self-fix', 'Forgot to clock out; entered own stop time', { clock_out: null }, after).catch(() => {});
+          await refreshPeople();
+          renderPersonPanel(container, p, source);
+        } catch (err) {
+          showToast('Could not save: ' + (err.message || err), 'error');
+        }
+      });
+    }
+
+    // ---------- normal mode (signed-in person's own clock) ----------
+
+    function boardHtml() {
+      const inNow = people.filter(p => p.open);
+      const now = new Date();
+      return `
+        <div class="card mb-xl">
+          <div class="card-header"><h3 class="card-title">Who's In <span class="text-muted text-sm" style="font-weight:400;">${inNow.length} of ${people.length}</span></h3></div>
+          <div class="card-body">
+            ${people.map(p => {
+              const st = statusOf(p);
+              return `<div class="tc-row">
+                <span class="tc-dot" style="background:${st.color};width:10px;height:10px;"></span>
+                <span style="min-width:140px;font-weight:500;">${esc(p.name)}</span>
+                <span style="flex:1;" class="${p.open ? '' : 'text-muted'}">${esc(st.text)}</span>
+                <span class="text-muted">${p.open ? 'since ' + TC.fmtTime(p.open.clock_in) + (TC.isStaleOpen(p.open, now) ? ' · ' + TC.fmtDay(p.open.clock_in) : '') : ''}</span>
+              </div>`;
+            }).join('') || '<p class="text-muted">No active users.</p>'}
+          </div>
+        </div>`;
+    }
+
+    function renderNormal() {
+      const user = me();
+      const mine = people.find(p => p.id === user.id);
+      root.innerHTML = `
+        <div class="card mb-xl" style="max-width:720px;">
+          <div class="card-body" id="tc-my-panel"></div>
+        </div>
+        <div style="max-width:720px;" id="tc-board">${boardHtml()}</div>`;
+      const panel = document.getElementById('tc-my-panel');
+      if (mine) renderPersonPanel(panel, mine, 'self');
+      else panel.innerHTML = '<p class="text-muted">Your user is not active, so it cannot clock in.</p>';
+    }
+
+    // ---------- kiosk mode (shared tablet) ----------
+
+    function resetIdle() {
+      clearTimeout(idleTimer);
+      if (kiosk && view !== 'home') idleTimer = setTimeout(() => goHome(), IDLE_MS);
+    }
+    ['pointerdown', 'keydown', 'input'].forEach(ev => document.addEventListener(ev, resetIdle, true));
+
+    async function goHome() {
+      clearTimeout(doneTimer);
+      view = 'home'; person = null; pinBuffer = '';
+      await refreshPeople();
+      render();
+    }
+
+    function kioskShell(inner) {
+      return `
+        <div class="tc-kiosk-wrap">
+          <div class="tc-kiosk-head">
+            <div>
+              <div class="tc-clock" id="tc-clock"></div>
+              <div class="text-muted" id="tc-date"></div>
+            </div>
+            <div style="text-align:right;">
+              <div style="font-weight:600;">${esc(localStorage.getItem('brand_company_name') || 'Time Clock')}</div>
+              <button class="btn btn-ghost btn-sm" id="tc-exit-kiosk" style="margin-top:4px;">Exit kiosk</button>
+            </div>
+          </div>
+          ${inner}
+        </div>`;
+    }
+
+    function tickClock() {
+      const c = document.getElementById('tc-clock'), d = document.getElementById('tc-date');
+      const now = new Date();
+      if (c) c.textContent = now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      if (d) d.textContent = now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+    }
+
+    function pinPadHtml(title, sub) {
+      const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clear', '0', 'back'];
+      return `
+        <div class="tc-pin">
+          <div style="font-size:1.35rem;font-weight:600;">${title}</div>
+          <div class="text-muted" style="margin-bottom:var(--space-md);">${sub}</div>
+          <div class="tc-pin-dots" id="tc-pin-dots"></div>
+          <div class="tc-keys">
+            ${keys.map(k => `<button class="tc-key" data-key="${k}">${k === 'clear' ? 'Clear' : k === 'back' ? '⌫' : k}</button>`).join('')}
+          </div>
+          <div style="display:flex;gap:var(--space-sm);margin-top:var(--space-md);">
+            <button class="btn btn-secondary btn-lg" style="flex:1;" id="tc-pin-cancel">Back</button>
+            <button class="btn btn-primary btn-lg" style="flex:1;" id="tc-pin-ok">OK</button>
+          </div>
+          <div class="text-danger" id="tc-pin-error" style="min-height:1.4em;margin-top:var(--space-sm);text-align:center;"></div>
+        </div>`;
+    }
+
+    function wirePinPad(onSubmit) {
+      const dots = document.getElementById('tc-pin-dots');
+      const draw = () => { dots.textContent = pinBuffer ? '•'.repeat(pinBuffer.length) : ' '; };
+      const submit = async () => {
+        if (pinBuffer.length < 4) { document.getElementById('tc-pin-error').textContent = 'Enter your PIN'; return; }
+        const pin = pinBuffer;
+        pinBuffer = ''; draw();
+        const ok = await onSubmit(pin);
+        if (ok === false) { const el = document.getElementById('tc-pin-error'); if (el) el.textContent = 'Incorrect PIN'; }
+      };
+      draw();
+      root.querySelectorAll('.tc-key').forEach(b => b.addEventListener('click', () => {
+        const k = b.dataset.key;
+        document.getElementById('tc-pin-error').textContent = '';
+        if (k === 'clear') pinBuffer = '';
+        else if (k === 'back') pinBuffer = pinBuffer.slice(0, -1);
+        else if (pinBuffer.length < 10) pinBuffer += k;
+        draw();
+      }));
+      document.getElementById('tc-pin-ok').addEventListener('click', submit);
+      document.getElementById('tc-pin-cancel').addEventListener('click', goHome);
+      // a keyboard (or number pad) works too
+      root._pinKeyHandler = (e) => {
+        if (view !== 'pin' && view !== 'exit') return;
+        if (/^\d$/.test(e.key)) { if (pinBuffer.length < 10) pinBuffer += e.key; draw(); }
+        else if (e.key === 'Backspace') { pinBuffer = pinBuffer.slice(0, -1); draw(); }
+        else if (e.key === 'Enter') submit();
+        else if (e.key === 'Escape') goHome();
+      };
+    }
+    document.addEventListener('keydown', (e) => { if (root._pinKeyHandler) root._pinKeyHandler(e); });
+
+    function showDone(p, message, isOut) {
+      view = 'done';
+      root.innerHTML = kioskShell(`
+        <div class="tc-done">
+          <div class="tc-done-mark" style="background:${isOut ? '#6b7280' : '#10b981'};">✓</div>
+          <div style="font-size:1.75rem;font-weight:700;">${esc(p.name)}</div>
+          <div style="font-size:1.25rem;margin-top:4px;">${esc(message)}</div>
+          <div class="text-muted" style="margin-top:4px;">${TC.fmtTime(new Date())}</div>
+          <button class="btn btn-secondary btn-lg" id="tc-done-btn" style="margin-top:var(--space-xl);min-width:200px;">Done</button>
+        </div>`);
+      tickClock(); wireExit();
+      document.getElementById('tc-done-btn').addEventListener('click', goHome);
+      clearTimeout(doneTimer);
+      doneTimer = setTimeout(goHome, DONE_MS);
+    }
+
+    function wireExit() {
+      const btn = document.getElementById('tc-exit-kiosk');
+      if (btn) btn.addEventListener('click', () => { view = 'exit'; pinBuffer = ''; render(); });
+    }
+
+    function renderKiosk() {
+      if (view === 'home') {
+        const inNow = people.filter(p => p.open).length;
+        root.innerHTML = kioskShell(`
+          <div class="text-muted" style="margin-bottom:var(--space-md);">Tap your name. ${inNow} clocked in.</div>
+          <div class="tc-tiles">
+            ${people.map(p => {
+              const st = statusOf(p);
+              return `<button class="tc-tile" data-user="${p.id}">
+                <span class="tc-tile-avatar" style="background:${st.color};">${esc(p.name.charAt(0).toUpperCase())}</span>
+                <span class="tc-tile-name">${esc(p.name)}</span>
+                <span class="tc-tile-status">${esc(st.text)}${p.open ? ' · ' + TC.fmtTime(p.open.clock_in) : ''}</span>
+              </button>`;
+            }).join('') || '<p class="text-muted">No active team members. Invite people in Settings &gt; Team.</p>'}
+          </div>`);
+        root.querySelectorAll('.tc-tile').forEach(t => t.addEventListener('click', () => {
+          person = people.find(p => p.id === t.dataset.user) || null;
+          if (!person) return;
+          view = 'pin'; pinBuffer = ''; render(); resetIdle();
+        }));
+      } else if (view === 'pin') {
+        root.innerHTML = kioskShell(pinPadHtml(esc(person.name), 'Enter your PIN'));
+        wirePinPad(async (pin) => {
+          const ok = await TC.verifyPin(person.id, pin).catch(() => null);
+          if (!ok) {
+            // no PIN yet? say so, instead of a plain "Incorrect PIN"
+            if (!(await TC.hasPin(person.id).catch(() => true))) {
+              setTimeout(() => { const el = document.getElementById('tc-pin-error'); if (el) el.textContent = 'No Time Clock PIN yet. Ask a manager to set one in Settings > Team.'; }, 0);
+            }
+            return false;
+          }
+          view = 'person'; render(); resetIdle();
+          return true;
+        });
+      } else if (view === 'person') {
+        root.innerHTML = kioskShell(`
+          <div class="card" style="max-width:720px;margin:0 auto;">
+            <div class="card-body" id="tc-kiosk-panel"></div>
+          </div>
+          <div style="text-align:center;margin-top:var(--space-lg);">
+            <button class="btn btn-secondary btn-lg" id="tc-person-done" style="min-width:200px;">Done</button>
+          </div>`);
+        renderPersonPanel(document.getElementById('tc-kiosk-panel'), person, 'kiosk');
+        document.getElementById('tc-person-done').addEventListener('click', goHome);
+      } else if (view === 'exit') {
+        root.innerHTML = kioskShell(pinPadHtml('Exit kiosk', 'Enter a manager PIN'));
+        wirePinPad(async (pin) => {
+          const ok = await TC.verifyManagerPin(pin).catch(() => false);
+          if (!ok) return false;
+          setKiosk(false);
+          return true;
+        });
+      }
+      tickClock(); wireExit();
+    }
+
+    function setKiosk(on) {
+      kiosk = on;
+      if (on) localStorage.setItem(KIOSK_KEY, '1'); else localStorage.removeItem(KIOSK_KEY);
+      view = 'home'; person = null; pinBuffer = '';
+      render();
+    }
+
+    // ---------- render ----------
+
+    function renderHeader() {
+      const box = document.getElementById('tc-header-actions');
+      if (!box) return;
+      box.innerHTML = TC.canManage() ? `
+        <a class="btn btn-secondary btn-sm" href="/admin/timesheets.html">Timesheets</a>
+        <button class="btn btn-secondary btn-sm" id="tc-enter-kiosk" title="Turn this device into a shared time clock">Kiosk mode</button>` : '';
+      const k = document.getElementById('tc-enter-kiosk');
+      if (k) k.addEventListener('click', async () => {
+        // leaving kiosk mode takes a manager's Time Clock PIN, so make sure this manager has one
+        if (!(await TC.hasPin(me().id).catch(() => false))) {
+          showToast('Set your own Time Clock PIN first (Settings > Team > Edit your name). You need it to leave kiosk mode.', 'error', 7000);
+          return;
+        }
+        const ok = await confirm('Turn this device into a shared time clock?\n\nIt will show only the time clock: everyone taps their name and enters their PIN. A manager PIN is needed to leave kiosk mode.', { title: 'Kiosk mode', confirmText: 'Start kiosk mode' });
+        if (ok) setKiosk(true);
+      });
+    }
+
+    function render() {
+      document.body.classList.toggle('tc-kiosk', kiosk);
+      if (setupMissing) {
+        root.innerHTML = `<div class="card"><div class="card-body">
+          <h3 style="margin-bottom:var(--space-sm);">The time clock is not set up yet</h3>
+          <p class="text-muted">The database update for the time clock has not been run. Run <code>database/15-time-clock.sql</code> in the Supabase SQL Editor, then reload this page.</p>
+        </div></div>`;
+        return;
+      }
+      if (kiosk) renderKiosk(); else { renderHeader(); renderNormal(); }
+    }
+
+    document.addEventListener('DOMContentLoaded', async () => {
+      if (!getCurrentUser()) return;
+      await loadAll();
+      render();
+      clockTimer = setInterval(tickClock, 5000);
+      // keep the board current, but never redraw while someone is mid-punch
+      setInterval(async () => {
+        if (document.hidden || setupMissing || busy) return;
+        if (kiosk && view !== 'home') return;
+        if (!kiosk && document.activeElement && ['INPUT', 'SELECT'].includes(document.activeElement.tagName)) return;
+        await refreshPeople();
+        if (kiosk) render();
+        else { const b = document.getElementById('tc-board'); if (b) b.innerHTML = boardHtml(); }
+      }, REFRESH_MS);
+    });
+  </script>
+  <style>
+    .tc-status { display:flex; align-items:center; gap:var(--space-md); margin-bottom:var(--space-md); }
+    .tc-dot { width:16px; height:16px; border-radius:50%; display:inline-block; flex-shrink:0; }
+    .tc-totals { display:flex; gap:var(--space-xl); flex-wrap:wrap; padding:var(--space-md) 0; margin-bottom:var(--space-md);
+      border-top:1px solid var(--color-border); border-bottom:1px solid var(--color-border); }
+    .tc-total { font-size:1.35rem; font-weight:600; }
+    .tc-actions { display:grid; grid-template-columns:1fr 1fr; gap:var(--space-md); }
+    .tc-big { width:100%; padding:18px 12px; font-size:1.2rem; }
+    .tc-row { display:flex; gap:var(--space-md); align-items:center; padding:6px 0; font-size:0.9rem;
+      border-bottom:1px solid var(--color-border); }
+    .tc-row:last-child { border-bottom:0; }
+
+    body.tc-kiosk .app-sidebar, body.tc-kiosk .app-header, body.tc-kiosk .mobile-menu-toggle,
+    body.tc-kiosk .sidebar-collapse-btn, body.tc-kiosk .sidebar-overlay { display:none !important; }
+    body.tc-kiosk .app-main { margin-left:0 !important; width:100%; }
+    body.tc-kiosk .app-layout { display:block; }
+    .tc-kiosk-wrap { max-width:1100px; margin:0 auto; }
+    .tc-kiosk-head { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:var(--space-lg); }
+    .tc-clock { font-size:3rem; font-weight:700; line-height:1; }
+    .tc-tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:var(--space-md); }
+    .tc-tile { display:flex; flex-direction:column; align-items:center; gap:6px; padding:var(--space-lg) var(--space-md);
+      background:#fff; border:2px solid var(--color-border); border-radius:var(--radius-lg, 12px); cursor:pointer; font:inherit; }
+    .tc-tile:active { border-color:var(--color-primary); }
+    .tc-tile-avatar { width:56px; height:56px; border-radius:50%; color:#fff; display:flex; align-items:center; justify-content:center;
+      font-size:1.5rem; font-weight:700; }
+    .tc-tile-name { font-size:1.15rem; font-weight:600; }
+    .tc-tile-status { font-size:0.8rem; color:var(--color-text-muted); text-align:center; }
+    .tc-pin { max-width:340px; margin:0 auto; text-align:center; }
+    .tc-pin-dots { font-size:2.2rem; letter-spacing:0.5rem; min-height:3.2rem; }
+    .tc-keys { display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; }
+    .tc-key { padding:18px 0; font-size:1.5rem; font-weight:600; background:#fff; border:2px solid var(--color-border);
+      border-radius:var(--radius-md, 8px); cursor:pointer; font-family:inherit; }
+    .tc-key:active { background:var(--color-bg-soft); border-color:var(--color-primary); }
+    .tc-key[data-key="clear"] { font-size:1rem; }
+    .tc-done { text-align:center; padding:var(--space-2xl, 48px) 0; }
+    .tc-done-mark { width:96px; height:96px; border-radius:50%; color:#fff; font-size:3rem; display:flex; align-items:center;
+      justify-content:center; margin:0 auto var(--space-lg); }
+    @media (max-width: 520px) { .tc-actions { grid-template-columns:1fr; } .tc-clock { font-size:2.2rem; } }
+  </style>
+</body>
+</html>
