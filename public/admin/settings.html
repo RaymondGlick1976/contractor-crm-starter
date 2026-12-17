@@ -247,6 +247,20 @@
           </div>
         </div>
 
+        <!-- Side Menu -->
+        <div class="card mb-xl">
+          <div class="card-header">
+            <h3 class="card-title">Side Menu</h3>
+          </div>
+          <div class="card-body">
+            <p class="text-muted mb-lg">Untick the pages you don't use to hide them from the side menu for everyone. This only tidies the menu: a hidden page still opens from a link, and each person's role still decides what they are allowed to see. Settings always stays in the menu.</p>
+            <div id="side-menu-list" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px 18px;">
+              <div class="text-muted">Loading menu...</div>
+            </div>
+            <button type="button" class="btn btn-primary mt-lg" onclick="saveSideMenu()">Save Side Menu</button>
+          </div>
+        </div>
+
         <!-- Dashboard Preferences -->
         <div class="card mb-xl">
           <div class="card-header">
@@ -1225,6 +1239,45 @@
       localStorage.setItem('startup_page', page);
     }
     document.addEventListener('DOMContentLoaded', loadStartupPageSetting);
+
+    // Side Menu: tick the pages to show. The list is read from this page's own side menu, so new
+    // pages appear here without extra work. Stored org-wide as settings.sidebar_menu = { hidden: [href] }.
+    function sideMenuEntries() {
+      return [...document.querySelectorAll('.app-sidebar a.sidebar-nav-link')]
+        .map(a => {
+          const section = a.closest('.sidebar-section');
+          const heading = section ? section.querySelector('.sidebar-section-title') : null;
+          return { href: a.getAttribute('href') || '', label: (a.childNodes.length ? [...a.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim() : '') || a.textContent.trim(), section: heading ? heading.textContent.trim() : '' };
+        })
+        .filter(e => e.href && !e.href.includes('settings.html') && e.label);
+    }
+    async function loadSideMenuSetting() {
+      const box = $('#side-menu-list');
+      if (!box) return;
+      try {
+        const supabase = await app.waitForSupabase();
+        const { data } = await supabase.from('settings').select('value').eq('key', 'sidebar_menu').maybeSingle();
+        const hidden = data && data.value && Array.isArray(data.value.hidden) ? data.value.hidden : [];
+        const safe = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const entries = sideMenuEntries();
+        box.innerHTML = entries.map(e => `
+          <label class="form-check" style="margin: 0;">
+            <input type="checkbox" name="side-menu-item" value="${safe(e.href)}" ${hidden.includes(e.href) ? '' : 'checked'}>
+            <span class="form-check-label">${safe(e.label)}${e.section ? ` <span class="text-muted text-sm">(${safe(e.section)})</span>` : ''}</span>
+          </label>`).join('') || '<div class="text-muted">No menu items found.</div>';
+      } catch (e) {
+        console.error('Side menu load error:', e);
+        box.innerHTML = '<div class="text-muted">Could not load the menu list.</div>';
+      }
+    }
+    async function saveSideMenu() {
+      const hidden = [...document.querySelectorAll('input[name="side-menu-item"]')].filter(cb => !cb.checked).map(cb => cb.value);
+      await saveSetting('sidebar_menu', { hidden });
+      localStorage.setItem('sidebar_hidden', JSON.stringify(hidden));
+      if (window.applySidebarMenuSetting) applySidebarMenuSetting();
+    }
+    // Wait a moment so the menu items added by script (Team Chat) are in the list
+    document.addEventListener('DOMContentLoaded', () => setTimeout(loadSideMenuSetting, 300));
 
     async function saveDashboardPreferences() {
       const checkboxes = document.querySelectorAll('.dashboard-stage-toggle');

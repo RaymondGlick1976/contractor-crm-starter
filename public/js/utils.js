@@ -681,9 +681,15 @@ const STARTUP_PAGES = {
 async function refreshStartupPage() {
   try {
     const supabase = await waitForSupabase();
-    const { data } = await supabase.from('settings').select('value').eq('key', 'startup_page').maybeSingle();
-    const page = data && data.value && data.value.page;
+    const { data: rows } = await supabase.from('settings').select('key, value').in('key', ['startup_page', 'sidebar_menu']);
+    const byKey = {};
+    (rows || []).forEach(r => { byKey[r.key] = r.value; });
+    const page = byKey.startup_page && byKey.startup_page.page;
     localStorage.setItem('startup_page', STARTUP_PAGES[page] ? page : 'today');
+    // Side menu items the business chose to hide (Settings > General > Side Menu)
+    const hidden = byKey.sidebar_menu && Array.isArray(byKey.sidebar_menu.hidden) ? byKey.sidebar_menu.hidden : [];
+    localStorage.setItem('sidebar_hidden', JSON.stringify(hidden));
+    if (typeof applySidebarMenuSetting === 'function') applySidebarMenuSetting();
   } catch (e) { /* keep the last known value */ }
 }
 
@@ -1467,6 +1473,38 @@ function initMobileMenu() {
       labelCollapseBtn();
     }, 100);
   });
+}
+
+// Side menu items hidden in Settings > General > Side Menu (kept in localStorage 'sidebar_hidden',
+// refreshed from the settings table on every page load). This only tidies the menu: it is not a
+// permission, and a hidden page still opens from a link. Settings itself can never be hidden.
+function applySidebarMenuSetting() {
+  if (!window.location.pathname.includes('/admin/') || isPublicAdminPage()) return;
+  let hidden = [];
+  try { hidden = JSON.parse(localStorage.getItem('sidebar_hidden') || '[]') || []; } catch (e) { hidden = []; }
+  document.querySelectorAll('.app-sidebar a.sidebar-nav-link').forEach(a => {
+    const href = a.getAttribute('href') || '';
+    const li = a.closest('.sidebar-nav-item');
+    if (!li || href.includes('settings.html')) return;
+    if (hidden.includes(href)) {
+      if (li.style.display !== 'none') { li.dataset.menuHidden = '1'; li.style.display = 'none'; }
+    } else if (li.dataset.menuHidden) {
+      delete li.dataset.menuHidden;
+      li.style.display = '';
+    }
+  });
+  // A section whose items are all hidden loses its heading too
+  document.querySelectorAll('.app-sidebar .sidebar-section').forEach(sec => {
+    const items = [...sec.querySelectorAll('.sidebar-nav-item')];
+    sec.style.display = (items.length && items.every(li => li.style.display === 'none')) ? 'none' : '';
+  });
+}
+window.applySidebarMenuSetting = applySidebarMenuSetting;
+// After the other menu items (Team Chat) have been added
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', () => setTimeout(applySidebarMenuSetting, 0));
+} else {
+  setTimeout(applySidebarMenuSetting, 0);
 }
 
 // Initialize mobile menu when DOM is ready
