@@ -65,7 +65,7 @@ The app sends quotes, invoices, invites, password resets and reminders by email 
 2. Enter your business name, your name, email and a password. This creates the business and makes you its Admin.
 3. You're taken to **Settings**. Fill in company details, upload a logo, pick a brand color.
 
-That sign-up page now permanently redirects to sign-in. Everyone else joins through **Settings → Team Members → Invite**, which emails them a link to set their own password.
+That sign-up page now permanently redirects to sign-in. Everyone else joins through **Settings → Team Members → Invite**, which emails them a link to join. Everyone (you included) is asked to choose a username and 6-digit PIN the first time they sign in, and signs in with those from then on.
 
 **Try it:** create a customer, build a quote, email it to yourself, open the link, accept it. Then open `/portal/login.html` and request a magic link to the customer's email.
 

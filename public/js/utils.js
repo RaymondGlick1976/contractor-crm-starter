@@ -861,8 +861,18 @@ async function loadUserContext() {
   PERMISSION_KEYS.forEach(k => { permissions[k] = !!role[k]; });
   // Time clock: anyone who can Manage Users can manage it; the role toggle adds it for others
   permissions.can_manage_time = !!role.can_manage_time || !!role.can_manage_users;
+  // Sign-in is by username + PIN. Someone who has no username yet is held on the set-pin page
+  // (see enforcePinSetup). username_known stays false if the lookup fails, so nobody is held by mistake.
+  let username = null, usernameKnown = false;
+  try {
+    const { data: urow, error: uerr } = await supabase.from('app_users')
+      .select('username').eq('id', data.member.id).maybeSingle();
+    if (!uerr && urow) { usernameKnown = true; username = urow.username || null; }
+  } catch (e) { /* leave unknown */ }
   const user = {
     id: data.member.id,
+    username,
+    username_known: usernameKnown,
     auth_user_id: data.user_id,
     email: data.email,
     name: data.member.name,
@@ -882,6 +892,20 @@ async function loadUserContext() {
   localStorage.setItem('app_user', JSON.stringify(user));
   await refreshStartupPage();
   return user;
+}
+
+// Everyone signs in with a username and PIN. True when this person still has to choose them:
+// they have no username, or they just came in with an email and password (setup, invitation, reset).
+function needsPinSetup(user) {
+  let flagged = false;
+  try { flagged = localStorage.getItem('must_set_pin') === '1'; } catch (e) { /* non-critical */ }
+  return flagged || !!(user && user.username_known && !user.username);
+}
+// Sends them to the set-pin page; returns true when it did
+function enforcePinSetup(user) {
+  if (isPublicAdminPage() || !needsPinSetup(user)) return false;
+  window.location.href = '/admin/set-pin.html';
+  return true;
 }
 
 async function getAuthToken() {
@@ -910,6 +934,7 @@ async function switchOrganization(orgId) {
 
 async function logout() {
   localStorage.removeItem('app_user');
+  localStorage.removeItem('must_set_pin');
   localStorage.removeItem('brand_color');
   localStorage.removeItem('brand_logo_url');
   try {
@@ -926,8 +951,9 @@ function normalizedPath(path = window.location.pathname) {
 }
 
 // Admin pages that work without a signed-in business member
+// (set-pin checks the session itself: it is where someone without a username + PIN is held)
 const PUBLIC_ADMIN_PAGES = ['/admin/login', '/admin/signup', '/admin/forgot-password',
-  '/admin/reset-password', '/admin/accept-invite'];
+  '/admin/reset-password', '/admin/accept-invite', '/admin/set-pin'];
 function isPublicAdminPage() {
   return PUBLIC_ADMIN_PAGES.includes(normalizedPath());
 }
@@ -1096,8 +1122,9 @@ async function verifySupabaseSession() {
       window.location.reload();
       return;
     }
+    if (enforcePinSetup(cached)) return;
     // Quietly refresh in the background so role/business changes apply on next page
-    loadUserContext().catch(() => {});
+    loadUserContext().then(enforcePinSetup).catch(() => {});
   } catch (e) {
     console.log('Session check error:', e);
   }

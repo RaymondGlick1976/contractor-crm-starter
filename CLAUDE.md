@@ -65,7 +65,7 @@ All email goes through Resend via helpers in `netlify/functions/utils.js` (`plat
 
 ## Time clock
 
-`public/admin/time-clock.html` (everyone) and `timesheets.html` (roles with Manage Users or Manage Time Clock) share `public/js/time-clock.js`. One `time_entries` row per stretch of work or break; `clock_out = null` means "in that stretch now", and a unique index allows one open stretch per person. Punches go through the `time_clock_punch()` database function (database clock, close-and-open in one step) rather than direct inserts. Entries are never deleted: removing one sets `voided_at`, and every manager change is logged in `time_entry_edits` with a reason. Kiosk mode (`localStorage.time_clock_kiosk`) locks a shared tablet to the clock; people identify with `app_users.pin`, set on Edit Team Member. Settings live in `settings.time_clock`.
+`public/admin/time-clock.html` (everyone) and `timesheets.html` (roles with Manage Users or Manage Time Clock) share `public/js/time-clock.js`. One `time_entries` row per stretch of work or break; `clock_out = null` means "in that stretch now", and a unique index allows one open stretch per person. Punches go through the `time_clock_punch()` database function (database clock, close-and-open in one step) rather than direct inserts. Entries are never deleted: removing one sets `voided_at`, and every manager change is logged in `time_entry_edits` with a reason. Kiosk mode (`localStorage.time_clock_kiosk`) locks a shared tablet to the clock; people identify with `app_users.pin` (the Time Clock PIN, separate from the sign-in PIN), set on Edit Team Member. Settings live in `settings.time_clock`.
 
 ## Database changes
 
@@ -80,6 +80,10 @@ See `.env.example`. Required: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SER
 ## Single-business mode
 
 `auth-signup.js` refuses to create a second organization; `setup-status.js` tells the sign-up and login pages whether setup has happened. `getOrgBySlug()` returns the one business when no slug is given, so `/schedule` works without `/schedule/<slug>` (slugged URLs still work). The header's business switcher only renders when a user belongs to more than one org, which can't happen here. If you ever need multiple businesses, the schema already supports it — remove the guard in `auth-signup.js` and re-add a public sign-up link — but that's a different product than this starter.
+
+## Sign-in: username + PIN only
+
+Staff sign in with a username and a 6-digit PIN (`login.html` → `pin-login.js`, which locks an account for 15 minutes after 5 wrong PINs). The PIN is never stored: `pinToPassword()` in `pin-utils.js` turns it into the person's Supabase password, so once a PIN is saved their old email password no longer works. `set-user-pin.js` saves a username/PIN (your own, or anyone's with Manage Users). The email + password form (`login.html?method=email`) is only a way to get to `set-pin.html`: it is used by the owner right after setup, by someone who accepted an invitation, and after a password reset, and it always lands on `set-pin.html`. `utils.js` (`enforcePinSetup`) sends any signed-in person without a username, or with the `must_set_pin` flag, to that page before anything else. Don't add another way into the app that skips it.
 
 ## Things that will break the app if you get them wrong
 

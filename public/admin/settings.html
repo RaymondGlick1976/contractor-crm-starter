@@ -682,7 +682,7 @@
           </div>
           <div class="card-body">
             <p style="color: var(--color-text-light); margin-bottom: var(--space-lg);">
-              Everyone signs in with their own email and password. Invite teammates by email and pick a role to control what they can see and do.
+              Everyone signs in with their own username and 6-digit PIN. Invite teammates by email and pick a role to control what they can see and do; they choose their username and PIN the first time they sign in. Use Edit to reset someone's PIN.
             </p>
             <div id="users-list">
               <div class="loading-spinner"></div>
@@ -2612,7 +2612,7 @@
               </div>
               <div style="flex: 1; min-width: 160px;">
                 <div style="font-weight: 500;">${escapeHtml(user.name)}${me?.id === user.id ? ' <span style="font-size:0.75rem;color:var(--color-text-muted);">(you)</span>' : ''}</div>
-                <div style="font-size: 0.75rem; color: var(--color-text-muted);">${escapeHtml(user.email || '')}</div>
+                <div style="font-size: 0.75rem; color: var(--color-text-muted);">${user.username ? 'Username: ' + escapeHtml(user.username) : '<span style="color:var(--color-warning,#b45309)">No username/PIN yet</span>'}${user.email ? ' · ' + escapeHtml(user.email) : ''}</div>
               </div>
               <span class="badge badge-info">${escapeHtml(user.app_roles?.name || 'No Role')}</span>
               ${user.last_login ? `<span style="font-size: 0.75rem; color: var(--color-text-muted);">Last sign-in: ${formatDate(user.last_login)}</span>` : ''}
@@ -2758,7 +2758,16 @@
         <div class="form-group">
           <label class="form-label">Email</label>
           <input type="email" class="form-input" value="${escapeHtml(user.email || '')}" readonly>
-          <div class="form-help">Team members change their own password from the sign-in page.</div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Username</label>
+          <input type="text" id="user-username" class="form-input" value="${escapeHtml(user.username || '')}" placeholder="e.g., jsmith" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="30">
+          <div class="form-help">What this person types to sign in. 3–30 characters: letters, numbers, dot, dash or underscore.</div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Sign-in PIN</label>
+          <input type="text" id="user-login-pin" class="form-input" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="${user.username ? 'Leave blank to keep the current PIN' : '6 digits'}" style="max-width: 280px;">
+          <div class="form-help">Exactly 6 digits. Saving a new PIN replaces the old one and clears any lockout.</div>
         </div>
 ` : `
         <div class="form-group">
@@ -2783,7 +2792,7 @@
         <div class="form-group">
           <label class="form-label">Time Clock PIN</label>
           <input type="password" id="user-pin" class="form-input" inputmode="numeric" autocomplete="new-password" maxlength="10" placeholder="${user.pin ? 'Leave blank to keep the current PIN' : '4-10 digits'}" style="max-width: 280px;">
-          <div class="form-help">${user.pin ? 'A PIN is set.' : 'No PIN yet.'} This person types it on the shared time clock (Kiosk mode) to clock in and out. It is not their sign-in password.</div>
+          <div class="form-help">${user.pin ? 'A PIN is set.' : 'No PIN yet.'} This person types it on the shared time clock (Kiosk mode) to clock in and out. It is separate from their sign-in PIN.</div>
         </div>` : ''}
         ${isEdit && showPayRate ? `
         <div class="form-group">
@@ -2831,10 +2840,24 @@
               if (rate !== null && (!isFinite(rate) || rate < 0)) { showToast('Enter a valid hourly pay rate', 'error'); return; }
               changes.hourly_rate = rate;
             }
+            const newUsername = (($('#user-username') || {}).value || '').trim();
+            const newLoginPin = (($('#user-login-pin') || {}).value || '').trim();
+            if (newUsername && !/^[a-z0-9][a-z0-9._-]{2,29}$/.test(newUsername.toLowerCase())) { showToast('Username must be 3–30 characters: letters, numbers, dot, dash or underscore', 'error'); return; }
+            if (newLoginPin && !/^\d{6}$/.test(newLoginPin)) { showToast('The sign-in PIN must be exactly 6 digits', 'error'); return; }
+            if (newLoginPin && !newUsername && !user.username) { showToast('Set a username along with the sign-in PIN', 'error'); return; }
             const { error } = await supabase.from('app_users')
               .update(changes)
               .eq('id', user.id);
             if (error) throw error;
+            if ((newUsername && newUsername.toLowerCase() !== (user.username || '')) || newLoginPin) {
+              const res = await fetch('/api/set-user-pin', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ appUserId: user.id, username: newUsername || undefined, pin: newLoginPin || undefined })
+              });
+              const out = await res.json().catch(() => ({}));
+              if (!res.ok) throw new Error(out.error || 'Could not save username/PIN');
+            }
             showToast('Team member updated', 'success');
           } else {
             const email = ($('#user-email').value || '').trim().toLowerCase();

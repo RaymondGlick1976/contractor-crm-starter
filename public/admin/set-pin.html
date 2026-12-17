@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Choose your username and PIN | YourCRM</title>
+  <link rel="stylesheet" href="/css/styles.css?v=40">
+  <link rel="stylesheet" href="/css/auth.css?v=1">
+</head>
+<body class="auth-page">
+  <div class="auth-wrap">
+    <div class="auth-brand"><span class="auth-brand-mark">Y</span> YourCRM</div>
+    <div class="auth-card">
+      <h1>Choose your username and PIN</h1>
+      <p class="auth-sub" id="sub">One moment…</p>
+
+      <form id="form" novalidate style="display:none">
+        <div class="auth-field">
+          <label for="username">Username</label>
+          <input type="text" id="username" class="form-input" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="30" placeholder="e.g., jsmith" required>
+        </div>
+        <div class="auth-field">
+          <label for="pin">PIN (6 digits)</label>
+          <input type="password" id="pin" class="form-input" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="new-password" required>
+        </div>
+        <div class="auth-field">
+          <label for="pin2">PIN again</label>
+          <input type="password" id="pin2" class="form-input" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="new-password" required>
+        </div>
+        <button type="submit" class="btn btn-primary auth-btn" id="submit-btn">Save and continue</button>
+        <p class="auth-note">From now on you sign in with this username and PIN. Your old password stops working.</p>
+      </form>
+      <div class="auth-error" id="error"></div>
+      <div class="auth-links"><a href="#" id="signout">Sign out</a></div>
+    </div>
+  </div>
+
+  <script src="/js/utils.js?v=44"></script>
+  <script>
+    // Everyone signs in with a username and a 6-digit PIN. Anyone who arrives without them
+    // (first sign-in after an invitation, a password reset, or a login made before PINs) is
+    // sent here by utils.js and can't open the rest of the app until both are saved.
+    const errEl = document.getElementById('error');
+    const form = document.getElementById('form');
+    const sub = document.getElementById('sub');
+    const onlyDigits = (e) => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); };
+    document.getElementById('pin').addEventListener('input', onlyDigits);
+    document.getElementById('pin2').addEventListener('input', onlyDigits);
+
+    (async () => {
+      try {
+        const supabase = await app.waitForSupabase();
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) { location.href = '/admin/login.html'; return; }
+        const me = await app.loadUserContext();
+        if (!me) { location.href = '/admin/login.html?no_business=1'; return; }
+        if (me.username) {
+          document.getElementById('username').value = me.username;
+          sub.textContent = 'Hi ' + me.name + '. Choose a new 6-digit PIN to finish signing in.';
+        } else {
+          sub.textContent = 'Hi ' + me.name + '. Pick the username and 6-digit PIN you will sign in with.';
+        }
+        form.style.display = 'block';
+        document.getElementById(me.username ? 'pin' : 'username').focus();
+      } catch (e) {
+        console.error(e);
+        sub.textContent = '';
+        errEl.textContent = 'Could not load your account. Reload the page to try again.';
+      }
+    })();
+
+    document.getElementById('signout').addEventListener('click', (e) => { e.preventDefault(); logout(); });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errEl.textContent = '';
+      const username = document.getElementById('username').value.trim().toLowerCase();
+      const pin = document.getElementById('pin').value;
+      const pin2 = document.getElementById('pin2').value;
+      if (!/^[a-z0-9][a-z0-9._-]{2,29}$/.test(username)) { errEl.textContent = 'Username must be 3–30 characters: letters, numbers, dot, dash or underscore.'; return; }
+      if (!/^\d{6}$/.test(pin)) { errEl.textContent = 'PIN must be exactly 6 digits.'; return; }
+      if (pin !== pin2) { errEl.textContent = 'The two PINs do not match.'; return; }
+
+      const btn = document.getElementById('submit-btn');
+      btn.disabled = true; btn.textContent = 'Saving…';
+      try {
+        const res = await fetch('/api/set-user-pin', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, pin })
+        });
+        const out = await res.json().catch(() => ({}));
+        if (!res.ok) { errEl.textContent = out.error || 'Could not save. Please try again.'; return; }
+
+        // The PIN is now the only way in, so start a fresh session with it
+        try {
+          const r2 = await fetch('/api/pin-login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username, pin })
+          });
+          const tokens = await r2.json().catch(() => ({}));
+          if (r2.ok && tokens.access_token) {
+            const supabase = await app.waitForSupabase();
+            await supabase.auth.setSession({ access_token: tokens.access_token, refresh_token: tokens.refresh_token });
+          }
+        } catch (e2) { /* the current session carries on */ }
+
+        try { localStorage.removeItem('must_set_pin'); } catch (e3) { /* non-critical */ }
+        await app.loadUserContext();
+        location.href = app.getStartupPath();
+      } catch (err) {
+        console.error(err);
+        errEl.textContent = 'Could not save. Please try again.';
+      } finally {
+        btn.disabled = false; btn.textContent = 'Save and continue';
+      }
+    });
+  </script>
+</body>
+</html>

@@ -18,7 +18,24 @@
 
       <div id="notice" class="auth-ok" style="display:none; margin: 0 0 var(--space-md);"></div>
 
-      <form id="login-form" novalidate>
+      <!-- Username + PIN: how everyone signs in -->
+      <form id="pin-form" novalidate style="display:none">
+        <div class="auth-field">
+          <label for="username">Username</label>
+          <input type="text" id="username" class="form-input" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+        </div>
+        <div class="auth-field">
+          <label for="pin">PIN</label>
+          <input type="password" id="pin" class="form-input" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="current-password" required>
+        </div>
+        <button type="submit" class="btn btn-primary auth-btn" id="pin-btn">Sign in</button>
+        <p class="auth-note">Forgot your PIN? Ask your admin to reset it.</p>
+        <p class="auth-note"><a href="/admin/login.html?method=email">No username and PIN yet? Set them up with your email and password</a></p>
+      </form>
+
+      <!-- Email + password: only for setting up or resetting a username and PIN -->
+      <form id="login-form" novalidate style="display:none">
+        <p class="auth-note" style="margin-top:0; margin-bottom: var(--space-md);">One-time setup: sign in with your email and password, then choose your username and PIN. After that you always sign in with your username and PIN.</p>
         <div class="auth-field">
           <label for="email">Email</label>
           <input type="email" id="email" class="form-input" autocomplete="username" required>
@@ -31,15 +48,16 @@
           <span></span>
           <a href="/admin/forgot-password.html">Forgot password?</a>
         </div>
-        <button type="submit" class="btn btn-primary auth-btn" id="submit-btn">Sign in</button>
-        <div class="auth-error" id="error"></div>
+        <button type="submit" class="btn btn-primary auth-btn" id="submit-btn">Sign in and set up</button>
+        <p class="auth-note"><a href="/admin/login.html">Back to username and PIN</a></p>
       </form>
+      <div class="auth-error" id="error"></div>
 
       <div class="auth-links" id="setup-link" style="display:none">First time here? <a href="/admin/signup.html">Set up your business</a></div>
     </div>
   </div>
 
-  <script src="/js/utils.js?v=43"></script>
+  <script src="/js/utils.js?v=44"></script>
   <script>
     const params = new URLSearchParams(location.search);
     const next = params.get('next');
@@ -55,7 +73,7 @@
       notice.textContent = 'Your login isn\'t linked to a business yet. Ask your admin to send you an invitation.';
     } else if (params.get('reset')) {
       notice.style.display = 'block';
-      notice.textContent = 'Password updated — sign in with your new password.';
+      notice.textContent = 'Password updated. Sign in with it once below to choose your username and PIN.';
     }
 
     function safeNext() {
@@ -77,6 +95,53 @@
       } catch (e) { /* stay on login */ }
     })();
 
+    // Everyone signs in with a username and PIN. The email + password form (?method=email) is only
+    // for someone who has no username and PIN yet, or who reset their password: it always leads to
+    // the set-pin page, and saving a PIN there replaces the password.
+    const emailMode = params.get('method') === 'email' || !!params.get('reset');
+    document.getElementById('pin-form').style.display = emailMode ? 'none' : '';
+    document.getElementById('login-form').style.display = emailMode ? '' : 'none';
+
+    document.getElementById('pin').addEventListener('input', (e) => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); });
+
+    document.getElementById('pin-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const username = document.getElementById('username').value.trim();
+      const pin = document.getElementById('pin').value;
+      const errEl = document.getElementById('error');
+      const btn = document.getElementById('pin-btn');
+      errEl.textContent = '';
+      if (!username || pin.length !== 6) { errEl.textContent = 'Enter your username and 6-digit PIN.'; return; }
+
+      btn.disabled = true; btn.textContent = 'Signing in…';
+      try {
+        const res = await fetch('/api/pin-login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, pin })
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) { errEl.textContent = body.error || 'Incorrect username or PIN.'; return; }
+
+        const supabase = await app.waitForSupabase();
+        const { error } = await supabase.auth.setSession({ access_token: body.access_token, refresh_token: body.refresh_token });
+        if (error) { errEl.textContent = 'Sign-in failed. Please try again.'; return; }
+        try { localStorage.removeItem('must_set_pin'); } catch (e2) { /* non-critical */ }
+        const user = await app.loadUserContext();
+        if (!user) {
+          errEl.textContent = 'This login isn\'t linked to a business yet. Ask your admin.';
+          await supabase.auth.signOut();
+          return;
+        }
+        location.href = safeNext();
+      } catch (err) {
+        console.error(err);
+        errEl.textContent = 'Sign-in failed. Please try again.';
+      } finally {
+        btn.disabled = false; btn.textContent = 'Sign in';
+      }
+    });
+
     document.getElementById('login-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const email = document.getElementById('email').value.trim();
@@ -97,7 +162,9 @@
           await supabase.auth.signOut();
           return;
         }
-        location.href = safeNext();
+        // An email + password sign-in is only a way to (re)set the username and PIN
+        try { localStorage.setItem('must_set_pin', '1'); } catch (e2) { /* non-critical */ }
+        location.href = '/admin/set-pin.html';
       } catch (err) {
         console.error(err);
         errEl.textContent = 'Sign-in failed. Please try again.';
