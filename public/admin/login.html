@@ -30,7 +30,7 @@
         </div>
         <button type="submit" class="btn btn-primary auth-btn" id="pin-btn">Sign in</button>
         <p class="auth-note">Forgot your PIN? Ask your admin to reset it.</p>
-        <p class="auth-note"><a href="/admin/login.html?method=email">No username and PIN yet? Set them up with your email and password</a></p>
+        <p class="auth-note"><a href="/admin/login.html?method=email" onclick="showSignInForm(true); return false;">No username and PIN yet? Set them up with your email and password</a></p>
       </form>
 
       <!-- Email + password: only for setting up or resetting a username and PIN -->
@@ -49,7 +49,7 @@
           <a href="/admin/forgot-password.html">Forgot password?</a>
         </div>
         <button type="submit" class="btn btn-primary auth-btn" id="submit-btn">Sign in and set up</button>
-        <p class="auth-note"><a href="/admin/login.html">Back to username and PIN</a></p>
+        <p class="auth-note"><a href="/admin/login.html" onclick="showSignInForm(false); return false;">Back to username and PIN</a></p>
       </form>
       <div class="auth-error" id="error"></div>
 
@@ -98,9 +98,14 @@
     // Everyone signs in with a username and PIN. The email + password form (?method=email) is only
     // for someone who has no username and PIN yet, or who reset their password: it always leads to
     // the set-pin page, and saving a PIN there replaces the password.
-    const emailMode = params.get('method') === 'email' || !!params.get('reset');
-    document.getElementById('pin-form').style.display = emailMode ? 'none' : '';
-    document.getElementById('login-form').style.display = emailMode ? '' : 'none';
+    // The setup link switches forms in place rather than reloading the page, because a reload can
+    // lose ?method=email (home-screen apps, pretty URLs) and land back on the username + PIN form.
+    function showSignInForm(emailMode) {
+      document.getElementById('pin-form').style.display = emailMode ? 'none' : '';
+      document.getElementById('login-form').style.display = emailMode ? '' : 'none';
+      document.getElementById('error').textContent = '';
+    }
+    showSignInForm(params.get('method') === 'email' || !!params.get('reset'));
 
     document.getElementById('pin').addEventListener('input', (e) => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); });
 
