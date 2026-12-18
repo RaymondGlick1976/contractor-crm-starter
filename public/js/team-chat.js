@@ -523,6 +523,16 @@
       } catch (err) {
         console.error('Team chat to-do failed:', err);
       }
+      // And an email to each person tagged (the /api fetch carries the sign-in token automatically)
+      try {
+        await fetch('/api/chat-mention-email', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message_id: message.id })
+        });
+      } catch (err) {
+        console.error('Team chat mention email failed:', err);
+      }
     }
 
     function setReply(id) {
