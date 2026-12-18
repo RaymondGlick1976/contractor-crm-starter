@@ -293,6 +293,28 @@ async function sendPaymentConfirmation(supabase, customerId, amount, invoice) {
 
   const resend = new Resend(process.env.RESEND_API_KEY);
 
+  // Email to the business first, on its own, so a customer-email problem can't block it
+  const notifications = await getOrgSetting(supabase, invoice.org_id, 'notifications');
+  if (notifyTo && notifications.payment_received !== false) {
+    try {
+      await resend.emails.send({
+        from: platformFrom('YourCRM'),
+        to: notifyTo,
+        subject: `Payment Received: $${amount.toFixed(2)} from ${customer.name || 'Customer'}`,
+        html: `
+          <p>Payment received from ${customer.name || 'Customer'} (${customer.email || 'no email'})</p>
+          <p><strong>Amount:</strong> $${amount.toFixed(2)}</p>
+          <p><strong>Invoice:</strong> ${invoice.invoice_number}</p>
+          <p><strong>Remaining Balance:</strong> $${parseFloat(invoice.amount_due).toFixed(2)}</p>
+        `,
+      });
+    } catch (bizErr) {
+      console.error('Failed to send business payment notification:', bizErr);
+    }
+  }
+
+  if (!customer.email) return;
+
   // Email to customer
   await resend.emails.send({
     from: platformFrom(companyName),
@@ -306,7 +328,7 @@ async function sendPaymentConfirmation(supabase, customerId, amount, invoice) {
           <p style="color: rgba(255,255,255,0.8); margin: 5px 0 0; font-size: 14px;">Thank you for your payment!</p>
         </div>
         <div style="padding: 30px; background: #f8fafc;">
-          <p style="color: #1e293b;">Hi ${customer.name.split(' ')[0]},</p>
+          <p style="color: #1e293b;">Hi ${(customer.name || '').split(' ')[0] || 'there'},</p>
           <p style="color: #475569;">Thank you for your payment of <strong style="color: ${brandColor};">$${amount.toFixed(2)}</strong>.</p>
           <div style="background: white; border: 1px solid #e2e8f0; border-radius: 8px; padding: 20px; margin: 20px 0;">
             <p style="margin: 5px 0; color: #475569;"><strong>Invoice:</strong> ${invoice.invoice_number}</p>
@@ -321,19 +343,4 @@ async function sendPaymentConfirmation(supabase, customerId, amount, invoice) {
       </div>
     `,
   });
-  
-  // Email to the business
-  if (notifyTo) {
-    await resend.emails.send({
-      from: platformFrom('YourCRM'),
-      to: notifyTo,
-      subject: `Payment Received: $${amount.toFixed(2)} from ${customer.name}`,
-      html: `
-        <p>Payment received from ${customer.name} (${customer.email})</p>
-        <p><strong>Amount:</strong> $${amount.toFixed(2)}</p>
-        <p><strong>Invoice:</strong> ${invoice.invoice_number}</p>
-        <p><strong>Remaining Balance:</strong> $${parseFloat(invoice.amount_due).toFixed(2)}</p>
-      `,
-    });
-  }
 }
