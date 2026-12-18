@@ -5236,6 +5236,9 @@
                     <button class="btn btn-ghost btn-xs" onclick="editPackageItem(${index}, ${itemIndex})" title="Edit">
                       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
                     </button>
+                    <button class="btn btn-ghost btn-xs" onclick="moveBundleItemToLineItems(${index}, ${itemIndex})" title="Move to line items">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 14l-4-4 4-4"/><path d="M5 10h11a4 4 0 010 8h-1"/></svg>
+                    </button>
                   </div>
                 </div>
               `}).join('')}
@@ -5278,6 +5281,57 @@
     }
     
     // Copy or move a line item into an existing bundle or a new one
+    // --- Move a bundle item back to the line items ---
+    // Reverse of lineItemToPackageItem: keeps name, details, qty, price and options.
+    function packageItemToLineItem(pkgItem) {
+      const selections = pkgItem.attributeSelections
+        ? JSON.parse(JSON.stringify(pkgItem.attributeSelections))
+        : [];
+      const attrTotal = selections.reduce((sum, sel) => sum + (parseFloat(sel.line_total) || 0), 0);
+      const unitPrice = Math.round((parseFloat(pkgItem.price) || 0) * 100) / 100;
+      let basePrice = pkgItem.basePrice;
+      if (basePrice === null || basePrice === undefined) {
+        basePrice = selections.length > 0 ? unitPrice - attrTotal : unitPrice;
+      }
+      // Link back to the product library when a product has the same name, so its options stay editable
+      let catalogItem = null;
+      try {
+        catalogItem = (catalogItems || []).find(c => (c.name || '').trim().toLowerCase() === (pkgItem.name || '').trim().toLowerCase()) || null;
+      } catch (e) { catalogItem = null; }
+      return {
+        id: 'new-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+        catalogItemId: catalogItem ? catalogItem.id : null,
+        description: pkgItem.name || 'Item',
+        details: pkgItem.description || '',
+        quantity: parseFloat(pkgItem.quantity) || 1,
+        unitPrice,
+        basePrice: Math.round(basePrice * 100) / 100,
+        attributeSelections: selections,
+        priceRangeLow: null,
+        priceRangeHigh: null,
+        isRangePricing: false,
+        photoUrl: catalogItem ? (catalogItem.photo_url || null) : null,
+        isOptional: false,
+        isTaxable: catalogItem ? catalogItem.is_taxable !== false : true,
+        applyDiscount: catalogItem ? catalogItem.apply_discount !== false : true,
+        sortOrder: lineItems.length
+      };
+    }
+
+    function moveBundleItemToLineItems(packageIndex, itemIndex, modal) {
+      const pkg = packages[packageIndex];
+      const pkgItem = pkg && pkg.items[itemIndex];
+      if (!pkgItem) return;
+      lineItems.push(packageItemToLineItem(pkgItem));
+      pkg.items.splice(itemIndex, 1);
+      renderLineItems();
+      updatePackagesUI();
+      updateSummary();
+      markDirty();
+      if (modal) closeModal(modal);
+      showToast('Moved to line items', 'success');
+    }
+
     function showAddToBundleModal(lineIndex) {
       const li = lineItems[lineIndex];
       if (!li) return;
@@ -6122,6 +6176,9 @@
           showToast('Item removed', 'success');
         };
         leftBtns.appendChild(deleteBtn);
+        const moveBtn = createElement('button', { className: 'btn btn-secondary', textContent: 'Move to Line Items', style: 'margin-left: 8px;' });
+        moveBtn.onclick = () => moveBundleItemToLineItems(packageIndex, itemIndex, modal);
+        leftBtns.appendChild(moveBtn);
       }
       
       const cancelBtn = createElement('button', { className: 'btn btn-secondary', textContent: 'Cancel' });
