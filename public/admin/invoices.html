@@ -939,7 +939,7 @@
           <select name="payment_method" class="form-select" required>
             <option value="cash">Cash</option>
             <option value="check">Check</option>
-            <option value="card">Credit/Debit Card</option>
+            <option value="card">Credit Card (manual)</option>
             <option value="bank_transfer">Bank Transfer</option>
             <option value="other">Other</option>
           </select>
@@ -1212,7 +1212,7 @@
             <select name="payment_method" class="form-select" required>
               <option value="cash" ${payment.payment_method === 'cash' ? 'selected' : ''}>Cash</option>
               <option value="check" ${payment.payment_method === 'check' ? 'selected' : ''}>Check</option>
-              <option value="card" ${payment.payment_method === 'card' ? 'selected' : ''}>Credit/Debit Card</option>
+              <option value="card" ${payment.payment_method === 'card' ? 'selected' : ''}>Credit Card (manual)</option>
               <option value="bank_transfer" ${payment.payment_method === 'bank_transfer' ? 'selected' : ''}>Bank Transfer</option>
               <option value="other" ${payment.payment_method === 'other' ? 'selected' : ''}>Other</option>
             </select>
