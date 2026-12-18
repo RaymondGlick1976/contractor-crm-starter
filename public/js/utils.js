@@ -1592,3 +1592,76 @@ window.initMobileMenu = initMobileMenu;
     injectTimeClockNavItem();
   }
 })();
+
+// =============================================
+// LIVE REFRESH
+// Staff pages (dashboard, pipeline, quotes, invoices, Today, customers...) reload
+// themselves so changes other people make show up without a manual refresh:
+//   - every 2 minutes, but only when nobody has touched the page for a minute, nothing has
+//     been typed or changed on it, no window/pop-up is open and no box has the cursor in it;
+//   - straight away when the app comes back to the screen after being away a minute or more.
+// Editing pages (quote builder, invoice editor, settings...) and Team Chat are never reloaded.
+// A page can opt out with window.NO_AUTO_REFRESH = true.
+// =============================================
+(function liveRefresh() {
+  // Every staff page except these: sign-in pages, pages built for editing or printing, and
+  // Team Chat (it already updates itself every few seconds)
+  const SKIP_PAGES = ['login', 'signup', 'accept-invite', 'forgot-password', 'reset-password', 'set-pin',
+    'settings', 'quote-builder', 'invoice-editor', 'onsite-quote-detail', 'print-worksheet', 'email-templates',
+    'sequences', 'bulk-email', 'pricing-attributes', 'spec-sheets', 'booking-forms', 'team-chat'];
+  const EVERY_MS = 2 * 60 * 1000;
+  const IDLE_MS = 60 * 1000;
+  const AWAY_MS = 60 * 1000;
+  const SCROLL_KEY = 'live_refresh_scroll:' + location.pathname + location.search;
+
+  const m = location.pathname.match(/\/admin\/([^/]*?)(?:\.html)?\/?$/);
+  if (!m || SKIP_PAGES.includes(m[1])) return;
+
+  // Put the page back where it was scrolled to before an automatic reload
+  try {
+    const saved = sessionStorage.getItem(SCROLL_KEY);
+    if (saved !== null) {
+      sessionStorage.removeItem(SCROLL_KEY);
+      window.addEventListener('load', () => setTimeout(() => window.scrollTo(0, Number(saved) || 0), 300));
+    }
+  } catch (e) { /* storage unavailable */ }
+
+  const loadedAt = Date.now();
+  let lastActivity = Date.now();
+  let changed = false;
+  let hiddenAt = null;
+
+  ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll'].forEach(ev =>
+    window.addEventListener(ev, () => { lastActivity = Date.now(); }, { capture: true, passive: true }));
+  ['input', 'change'].forEach(ev =>
+    document.addEventListener(ev, (e) => {
+      // Search/filter boxes don't count as unsaved work; everything else does
+      const t = e.target;
+      if (t && (t.type === 'search' || /search|filter/i.test((t.id || '') + ' ' + (t.className || '')))) return;
+      changed = true;
+    }, true));
+
+  function safeToReload() {
+    if (window.NO_AUTO_REFRESH || changed || document.hidden) return false;
+    const a = document.activeElement;
+    if (a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) return false;
+    if (document.querySelector('.modal-overlay.active, .modal.active, .modal.show, dialog[open]')) return false;
+    try { if (String(window.getSelection() || '')) return false; } catch (e) { /* ignore */ }
+    if (window.__teamChatRecording) return false;
+    return true;
+  }
+  function reload() {
+    try { sessionStorage.setItem(SCROLL_KEY, String(window.scrollY || 0)); } catch (e) { /* ignore */ }
+    location.reload();
+  }
+
+  setInterval(() => {
+    if (Date.now() - loadedAt >= EVERY_MS && Date.now() - lastActivity >= IDLE_MS && safeToReload()) reload();
+  }, 15000);
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    if (hiddenAt && Date.now() - hiddenAt >= AWAY_MS && safeToReload()) reload();
+    hiddenAt = null;
+  });
+})();
