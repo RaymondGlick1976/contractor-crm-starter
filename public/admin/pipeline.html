@@ -238,6 +238,7 @@
       <header class="app-header" style="flex-wrap: wrap;">
         <div class="pipeline-header" style="flex: 1; min-width: 0;">
           <div class="pipeline-actions">
+            <select id="tag-filter" class="form-input" style="display:none;width:auto;min-width:130px;padding:6px 10px;font-size:0.85rem;" title="Show only deals with this tag" onchange="setTagFilter(this.value)"></select>
             <div class="view-toggle">
               <button class="active" data-view="pipeline">Pipeline</button>
               <button data-view="calendar">Calendar</button>
@@ -643,7 +644,7 @@
           supabase.from('email_templates').select('*').eq('is_active', true),
           supabase.from('settings').select('*').in('key', ['deal_item_types', 'finish_types'])
         ]);
-        stages = stagesRes.data || []; deals = dealsRes.data || []; customers = customersRes.data || []; quotes = quotesRes.data || []; invoices = invoicesRes.data || [];
+        stages = stagesRes.data || []; deals = dealsRes.data || []; tagBaseDeals = deals; applyTagFilter(); customers = customersRes.data || []; quotes = quotesRes.data || []; invoices = invoicesRes.data || [];
         appointmentTypes = apptTypesRes.data || []; appointments = apptsRes.data || []; dealEvents = dealEventsRes.data || [];
         // Deduplicate event types by name (in case of duplicate entries)
         const seenEventTypes = new Set();
@@ -675,11 +676,35 @@
       } catch (err) { console.error('Error loading data:', err); showToast('Failed to load data', 'error'); }
     }
     
+    // ---- Tag filter: show only deals with one tag (remembered on this device) ----
+    let tagBaseDeals = [];
+    let tagFilter = localStorage.getItem('pipeline_tag_filter') || '';
+    function applyTagFilter() {
+      const all = new Map();
+      (tagBaseDeals || []).forEach(d => (Array.isArray(d.tags) ? d.tags : []).forEach(t => { if (!all.has(t.toLowerCase())) all.set(t.toLowerCase(), t); }));
+      if (tagFilter && !all.has(tagFilter.toLowerCase())) { /* keep it: the tag may just have no deals in this pipeline */ }
+      const want = tagFilter.toLowerCase();
+      deals = tagFilter ? tagBaseDeals.filter(d => Array.isArray(d.tags) && d.tags.some(t => t.toLowerCase() === want)) : tagBaseDeals;
+      const sel = document.getElementById('tag-filter');
+      if (!sel) return;
+      const names = [...all.values()].sort((a, b) => a.localeCompare(b));
+      if (tagFilter && !all.has(want)) names.unshift(tagFilter);
+      if (!names.length) { sel.style.display = 'none'; sel.innerHTML = ''; return; }
+      sel.style.display = '';
+      sel.innerHTML = '<option value="">All tags</option>' + names.map(t => `<option value="${escapeHtml(t)}"${t.toLowerCase() === want ? ' selected' : ''}>🏷 ${escapeHtml(t)}</option>`).join('');
+    }
+    function setTagFilter(v) {
+      tagFilter = v || '';
+      if (tagFilter) localStorage.setItem('pipeline_tag_filter', tagFilter); else localStorage.removeItem('pipeline_tag_filter');
+      applyTagFilter();
+      updatePipelineSummary(); renderCurrentView();
+    }
+
     function updatePipelineSummary() {
       const filteredDeals = getFilteredDeals().filter(d => !['completed', 'job-lost'].includes(d.stage));
       const totalDeals = filteredDeals.length;
       const totalValue = filteredDeals.reduce((s, d) => s + (parseFloat(d.estimated_value) || 0), 0);
-      const filterActive = selectedStages.size < stages.length;
+      const filterActive = selectedStages.size < stages.length || !!tagFilter;
       $('#pipeline-summary').textContent = `${totalDeals} deals • ${formatCurrency(totalValue)} total value${filterActive ? ' (filtered)' : ''}`;
     }
     
