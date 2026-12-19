@@ -192,6 +192,10 @@
                 <div class="card-header"><h3 class="card-title">Form Settings</h3></div>
                 <div class="card-body">
                   <input type="hidden" id="form-id">
+                  <div class="toggle-row" style="margin-bottom: var(--space-md);">
+                    <span class="toggle-label"><strong>Form is live</strong> — customers can open it. Off = Draft (the link shows "Form not found").</span>
+                    <label class="toggle-switch"><input type="checkbox" id="form-active"><span class="toggle-slider"></span></label>
+                  </div>
                   <div class="form-group">
                     <label class="form-label">Form Name</label>
                     <input type="text" id="form-name" class="form-input" placeholder="e.g., Kitchen Consultation">
@@ -508,6 +512,7 @@
       // Populate form
       $('#form-id').value = currentForm.id;
       $('#form-name').value = currentForm.name;
+      $('#form-active').checked = currentForm.is_active !== false;
       $('#form-slug').value = currentForm.slug;
       $('#form-header-title').value = currentForm.header_title || '';
       $('#form-header-desc').value = currentForm.header_description || '';
@@ -547,6 +552,7 @@
       const data = {
         name: $('#form-name').value,
         slug: $('#form-slug').value,
+        is_active: $('#form-active').checked,
         header_title: $('#form-header-title').value,
         header_description: $('#form-header-desc').value,
         primary_color: $('#form-color').value,
