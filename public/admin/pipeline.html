@@ -593,6 +593,7 @@
   </div>
   
   <script src="/js/utils.js"></script>
+  <script src="/js/form-calculator.js"></script>
   <script src="/js/team-chat.js"></script>
   <script src="/js/time-clock.js"></script>
   <script>
@@ -1474,19 +1475,21 @@
         const supabase = await app.waitForSupabase();
         const { data: submission } = await supabase
           .from('booking_submissions')
-          .select('*, form:booking_forms(name)')
+          .select('*, form:booking_forms(name, calculator)')
           .eq('deal_id', dealId)
           .single();
         if (!submission) return;
 
         // Load question prompts for custom answers
         let questionMap = {};
+        let formQuestions = [];
         if (submission.custom_answers && submission.form_id) {
           const { data: questions } = await supabase
             .from('booking_form_questions')
-            .select('id, prompt')
+            .select('id, prompt, field_type, choice_values')
             .eq('form_id', submission.form_id);
-          (questions || []).forEach(q => { questionMap[q.id] = q.prompt; });
+          formQuestions = questions || [];
+          formQuestions.forEach(q => { questionMap[q.id] = q.prompt; });
         }
 
         let html = '<div class="submission-grid">';
@@ -1522,6 +1525,17 @@
             const displayVal = Array.isArray(answer) ? answer.join(', ') : String(answer);
             html += `<div class="submission-field full"><label>${label}</label><p>${displayVal}</p></div>`;
           }
+        }
+        // Internal price calculator estimate (staff only)
+        const calc = submission.form?.calculator;
+        if (window.FormCalculator && FormCalculator.hasFormula(calc)) {
+          const r = FormCalculator.evaluate(calc, formQuestions, submission.custom_answers || {});
+          const breakdown = r.lines.map((l, i) =>
+            `<div style="display:flex;justify-content:space-between;gap:12px;font-size:0.8rem;color:var(--color-text-muted);">
+              <span>${l.op === '-' ? '− ' : ''}${escapeHtml(l.label || 'Line ' + (i + 1))}: ${l.parts.map(p => escapeHtml(String(p.value))).join(' × ')}</span>
+              <span>${formatCurrency(l.amount)}</span></div>`).join('');
+          html += `<div class="submission-field full"><label>Calculator Estimate (internal)</label>
+            <p style="font-size:1.25rem;font-weight:700;color:var(--color-primary);margin-bottom:4px;">${formatCurrency(r.total)}</p>${breakdown}</div>`;
         }
         html += '</div>';
         // Photos

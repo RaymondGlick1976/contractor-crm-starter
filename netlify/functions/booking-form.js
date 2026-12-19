@@ -93,8 +93,9 @@ exports.handler = async (event) => {
       statusCode: 200,
       headers,
       body: JSON.stringify({
-        form,
-        questions: questions || [],
+        // Internal price calculator data is staff-only — never send it to the public form
+        form: (({ calculator, ...rest }) => rest)(form),
+        questions: (questions || []).map(({ choice_values, ...rest }) => rest),
         logo_url,
         business_name
       })

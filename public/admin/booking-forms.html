@@ -48,6 +48,25 @@
     .tab.active { color: var(--color-primary); border-bottom-color: var(--color-primary); }
     .tab-content { display: none; }
     .tab-content.active { display: block; }
+
+    /* Internal calculator */
+    .question-value-badge { font-size: 0.7rem; color: var(--color-primary); background: white; border: 1px solid var(--color-primary); padding: 1px 6px; border-radius: var(--radius-sm); }
+    .choice-value-row { display: flex; align-items: center; gap: var(--space-sm); margin-bottom: 6px; }
+    .choice-value-row span { flex: 1; font-size: 0.875rem; }
+    .choice-value-row input { width: 110px; }
+    .calc-note { font-size: 0.75rem; color: var(--color-text-muted); margin-top: 4px; }
+    .calc-line { border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: var(--space-sm); margin-bottom: var(--space-sm); background: var(--color-bg-soft); }
+    .calc-line-head { display: flex; gap: var(--space-sm); align-items: center; margin-bottom: var(--space-sm); }
+    .calc-line-head select { width: 70px; }
+    .calc-factors { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .calc-factor { display: flex; gap: 4px; align-items: center; background: white; border: 1px solid var(--color-border); border-radius: var(--radius-sm); padding: 4px; }
+    .calc-factor select { max-width: 220px; padding: 4px 6px; font-size: 0.8rem; }
+    .calc-factor input { width: 80px; padding: 4px 6px; font-size: 0.8rem; }
+    .calc-times { font-weight: 700; color: var(--color-text-muted); }
+    .calc-x { border: none; background: none; color: var(--color-danger); cursor: pointer; font-size: 1rem; line-height: 1; padding: 0 4px; }
+    .preview-estimate { margin-top: var(--space-lg); background: white; border: 2px dashed var(--color-primary); border-radius: var(--radius-lg); padding: var(--space-md) var(--space-lg); }
+    .preview-estimate-total { font-size: 1.5rem; font-weight: 700; color: var(--color-primary); }
+    .estimate-line { display: flex; justify-content: space-between; gap: var(--space-md); font-size: 0.8rem; color: var(--color-text-muted); padding: 2px 0; }
   </style>
 </head>
 <body>
@@ -248,6 +267,18 @@
                   </div>
                 </div>
               </div>
+
+              <div class="card mb-lg">
+                <div class="card-header">
+                  <h3 class="card-title">Internal Price Calculator</h3>
+                  <button class="btn btn-secondary btn-sm" onclick="addCalcLine()">+ Add Line</button>
+                </div>
+                <div class="card-body">
+                  <p class="text-muted text-sm" style="margin-top:0;">Staff only — customers never see the values or the total. Give each answer a value (edit a question), then build the formula: each line multiplies its fields together, and the lines add up to the total.</p>
+                  <div id="calc-lines"></div>
+                  <p class="calc-note">Tip: click the fields in the preview to test the total. Save Changes to keep the formula.</p>
+                </div>
+              </div>
               
               <div class="card mb-lg">
                 <div class="card-header"><h3 class="card-title">Thank You Page</h3></div>
@@ -322,6 +353,7 @@
               <div class="preview-form" id="preview-form">
                 <!-- Preview rendered by JS -->
               </div>
+              <div class="preview-estimate" id="preview-estimate" style="display:none;"></div>
             </div>
           </div>
         </div>
@@ -354,7 +386,19 @@
         </div>
         <div class="form-group" id="choices-group" style="display:none;">
           <label class="form-label">Choices (one per line)</label>
-          <textarea id="question-choices" class="form-input" rows="4" placeholder="Phone Call&#10;In-home Consultation"></textarea>
+          <textarea id="question-choices" class="form-input" rows="4" placeholder="Phone Call&#10;In-home Consultation" oninput="renderChoiceValues()"></textarea>
+        </div>
+        <div class="form-group" id="choice-values-group" style="display:none;">
+          <label class="form-label">Calculator Values (internal)</label>
+          <div id="choice-values-list"></div>
+          <div class="calc-note">Number used by the price calculator when this answer is picked — a price, a rate or a multiplier (e.g. 1.25). Leave blank for 0.</div>
+        </div>
+        <div class="form-group" id="checkbox-value-group" style="display:none;">
+          <label class="form-label">Calculator Value When Checked (internal)</label>
+          <input type="number" step="any" id="question-checked-value" class="form-input" placeholder="1">
+        </div>
+        <div class="form-group" id="text-value-note" style="display:none;">
+          <div class="calc-note">In the price calculator, the customer's typed answer is read as a number (e.g. a door count).</div>
         </div>
         <div class="form-group">
           <label class="form-check">
@@ -371,10 +415,13 @@
   </div>
   
   <script src="/js/utils.js"></script>
+  <script src="/js/form-calculator.js"></script>
   <script>
     let forms = [];
     let currentForm = null;
     let questions = [];
+    let calcLines = [];
+    let pendingChoiceValues = {};
     const baseUrl = window.location.origin;
     
     async function init() {
@@ -477,8 +524,11 @@
       $('#thank-you-message').value = currentForm.thank_you_message || '';
       $('#thank-you-redirect-url').value = currentForm.thank_you_redirect_url || '';
       
+      calcLines = JSON.parse(JSON.stringify(currentForm.calculator?.lines || []));
+
       updateEmbedCodes();
       renderQuestions();
+      renderCalcLines();
       updatePreview();
       
       $('#builder-title').textContent = `Edit: ${currentForm.name}`;
@@ -511,12 +561,14 @@
         thank_you_title: $('#thank-you-title').value,
         thank_you_message: $('#thank-you-message').value,
         thank_you_redirect_url: $('#thank-you-redirect-url').value || null,
+        calculator: { lines: calcLines },
         updated_at: new Date().toISOString()
       };
       
       try {
         const supabase = await app.waitForSupabase();
-        await supabase.from('booking_forms').update(data).eq('id', id);
+        const { error } = await supabase.from('booking_forms').update(data).eq('id', id);
+        if (error) throw error;
         currentForm = { ...currentForm, ...data };
         updateEmbedCodes();
         showToast('Form saved', 'success');
@@ -586,6 +638,7 @@
           thank_you_message:      original.thank_you_message,
           thank_you_redirect_url: original.thank_you_redirect_url || null,
           default_stage:          original.default_stage,
+          calculator:             original.calculator || null,
           is_active:              false,
           submission_count:       0
         };
@@ -600,13 +653,24 @@
           prompt: q.prompt,
           field_type: q.field_type,
           choices: q.choices || null,
+          choice_values: q.choice_values || null,
           is_required: q.is_required,
           sort_order: q.sort_order
         }));
-        if (questions.length > 0) {
-          const { error: qInsertErr } = await supabase
-            .from('booking_form_questions').insert(questions);
+        // Insert one at a time so the calculator can be pointed at the new question ids
+        const idMap = {};
+        for (let i = 0; i < questions.length; i++) {
+          const { data: newQ, error: qInsertErr } = await supabase
+            .from('booking_form_questions').insert([questions[i]]).select('id').single();
           if (qInsertErr) throw qInsertErr;
+          idMap[originalQuestions[i].id] = newQ.id;
+        }
+        if (original.calculator?.lines?.length) {
+          const calc = { lines: original.calculator.lines.map(l => ({
+            ...l,
+            factors: (l.factors || []).map(f => f.source === 'number' ? f : { ...f, source: idMap[f.source] || f.source })
+          })) };
+          await supabase.from('booking_forms').update({ calculator: calc }).eq('id', inserted.id);
         }
 
         // 6. Refresh and notify
@@ -654,6 +718,7 @@
           <span class="question-drag">☰</span>
           <span class="question-prompt">${q.prompt}</span>
           <span class="question-type">${q.field_type}</span>
+          ${hasValues(q) ? '<span class="question-value-badge" title="Has calculator values">$ values</span>' : ''}
           ${q.is_required ? '<span class="question-required">Required</span>' : ''}
           <button class="btn btn-sm" onclick="editQuestion('${q.id}')">✏️</button>
           <button class="btn btn-sm" onclick="deleteQuestion('${q.id}')" style="color:var(--color-danger);">×</button>
@@ -669,6 +734,8 @@
         $('#question-type').value = q.field_type;
         $('#question-choices').value = (q.choices || []).join('\n');
         $('#question-required').checked = q.is_required;
+        pendingChoiceValues = { ...(q.choice_values || {}) };
+        $('#question-checked-value').value = q.choice_values?.checked ?? '';
       } else {
         $('#question-modal-title').textContent = 'Add Question';
         $('#question-id').value = '';
@@ -676,6 +743,8 @@
         $('#question-type').value = 'text';
         $('#question-choices').value = '';
         $('#question-required').checked = false;
+        pendingChoiceValues = {};
+        $('#question-checked-value').value = '';
       }
       toggleChoicesField();
       $('#question-modal').classList.add('active');
@@ -685,7 +754,53 @@
     
     function toggleChoicesField() {
       const type = $('#question-type').value;
-      $('#choices-group').style.display = ['dropdown', 'radio'].includes(type) ? 'block' : 'none';
+      const hasChoices = ['dropdown', 'radio'].includes(type);
+      $('#choices-group').style.display = hasChoices ? 'block' : 'none';
+      $('#choice-values-group').style.display = hasChoices ? 'block' : 'none';
+      $('#checkbox-value-group').style.display = type === 'checkbox' ? 'block' : 'none';
+      $('#text-value-note').style.display = ['text', 'textarea'].includes(type) ? 'block' : 'none';
+      if (hasChoices) renderChoiceValues();
+    }
+
+    function currentChoices() {
+      return $('#question-choices').value.split('\n').map(x => x.trim()).filter(Boolean);
+    }
+
+    function renderChoiceValues() {
+      const list = $('#choice-values-list');
+      const choices = currentChoices();
+      if (!choices.length) { list.innerHTML = '<p class="text-muted text-sm" style="margin:0;">Add choices above to give them values.</p>'; return; }
+      list.innerHTML = choices.map((c, i) => `
+        <div class="choice-value-row">
+          <span>${escapeHtml(c)}</span>
+          <input type="number" step="any" class="form-input" data-choice-index="${i}" value="${pendingChoiceValues[c] ?? ''}" placeholder="0">
+        </div>`).join('');
+      list.querySelectorAll('input').forEach(inp => {
+        inp.addEventListener('input', () => {
+          const choice = currentChoices()[+inp.dataset.choiceIndex];
+          if (inp.value === '') delete pendingChoiceValues[choice];
+          else pendingChoiceValues[choice] = parseFloat(inp.value);
+        });
+      });
+    }
+
+    function hasValues(q) {
+      return q.choice_values && Object.keys(q.choice_values).length > 0;
+    }
+
+    function collectChoiceValues(type) {
+      if (['dropdown', 'radio'].includes(type)) {
+        const out = {};
+        currentChoices().forEach(c => {
+          if (pendingChoiceValues[c] !== undefined && pendingChoiceValues[c] !== '' && !isNaN(pendingChoiceValues[c])) out[c] = pendingChoiceValues[c];
+        });
+        return Object.keys(out).length ? out : null;
+      }
+      if (type === 'checkbox') {
+        const v = $('#question-checked-value').value;
+        return v === '' ? null : { checked: parseFloat(v) };
+      }
+      return null;
     }
     
     function editQuestion(id) {
@@ -700,7 +815,8 @@
         form_id: currentForm.id,
         prompt: $('#question-prompt').value,
         field_type: type,
-        choices: ['dropdown', 'radio'].includes(type) ? $('#question-choices').value.split('\n').filter(x => x.trim()) : null,
+        choices: ['dropdown', 'radio'].includes(type) ? currentChoices() : null,
+        choice_values: collectChoiceValues(type),
         is_required: $('#question-required').checked,
         sort_order: id ? undefined : questions.length
       };
@@ -710,9 +826,12 @@
       try {
         const supabase = await app.waitForSupabase();
         if (id) {
-          await supabase.from('booking_form_questions').update(data).eq('id', id);
+          delete data.sort_order;
+          const { error } = await supabase.from('booking_form_questions').update(data).eq('id', id);
+          if (error) throw error;
         } else {
-          const { data: newQ } = await supabase.from('booking_form_questions').insert([data]).select().single();
+          const { data: newQ, error } = await supabase.from('booking_form_questions').insert([data]).select().single();
+          if (error) throw error;
           questions.push(newQ);
         }
         
@@ -722,6 +841,7 @@
         
         closeQuestionModal();
         renderQuestions();
+        renderCalcLines();
         updatePreview();
         showToast('Question saved', 'success');
       } catch (err) {
@@ -737,6 +857,7 @@
         await supabase.from('booking_form_questions').delete().eq('id', id);
         questions = questions.filter(q => q.id !== id);
         renderQuestions();
+        renderCalcLines();
         updatePreview();
       } catch (err) {
         showToast('Failed to delete', 'error');
@@ -783,15 +904,17 @@
       questions.forEach(q => {
         const req = q.is_required ? ' *' : '';
         if (q.field_type === 'textarea') {
-          html += `<div style="margin-bottom:16px;"><label style="font-size:0.8rem;color:#666;">${q.prompt}${req}</label><textarea style="width:100%;padding:8px;border:1px solid #ddd;border-radius:4px;"></textarea></div>`;
+          html += `<div style="margin-bottom:16px;"><label style="font-size:0.8rem;color:#666;">${q.prompt}${req}</label><textarea data-pq="${q.id}" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:4px;"></textarea></div>`;
         } else if (q.field_type === 'dropdown') {
-          const opts = (q.choices || []).map(c => `<option>${c}</option>`).join('');
-          html += `<div style="margin-bottom:16px;"><label style="font-size:0.8rem;color:#666;">${q.prompt}${req}</label><select style="width:100%;padding:8px;border:1px solid #ddd;border-radius:4px;"><option>Select...</option>${opts}</select></div>`;
+          const opts = (q.choices || []).map(c => `<option value="${escapeHtml(c)}">${c}</option>`).join('');
+          html += `<div style="margin-bottom:16px;"><label style="font-size:0.8rem;color:#666;">${q.prompt}${req}</label><select data-pq="${q.id}" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:4px;"><option value="">Select...</option>${opts}</select></div>`;
         } else if (q.field_type === 'radio') {
-          const opts = (q.choices || []).map(c => `<label style="display:block;margin:4px 0;"><input type="radio" name="q_${q.id}"> ${c}</label>`).join('');
+          const opts = (q.choices || []).map(c => `<label style="display:block;margin:4px 0;"><input type="radio" data-pq="${q.id}" name="pq_${q.id}" value="${escapeHtml(c)}"> ${c}</label>`).join('');
           html += `<div style="margin-bottom:16px;"><label style="font-size:0.8rem;color:#666;display:block;margin-bottom:4px;">${q.prompt}${req}</label>${opts}</div>`;
+        } else if (q.field_type === 'checkbox') {
+          html += `<div style="margin-bottom:16px;"><label style="font-size:0.85rem;"><input type="checkbox" data-pq="${q.id}"> ${q.prompt}${req}</label></div>`;
         } else {
-          html += `<div style="margin-bottom:16px;"><label style="font-size:0.8rem;color:#666;">${q.prompt}${req}</label><input type="text" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:4px;"></div>`;
+          html += `<div style="margin-bottom:16px;"><label style="font-size:0.8rem;color:#666;">${q.prompt}${req}</label><input type="text" data-pq="${q.id}" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:4px;"></div>`;
         }
       });
       
@@ -837,7 +960,20 @@
         </div>
       `;
 
+      // Keep any test answers the user already entered
+      const prevAnswers = previewAnswers();
       $('#preview-form').innerHTML = html;
+      $$('[data-pq]', $('#preview-form')).forEach(el => {
+        const v = prevAnswers[el.dataset.pq];
+        if (v !== undefined) {
+          if (el.type === 'radio') el.checked = el.value === v;
+          else if (el.type === 'checkbox') el.checked = v === true;
+          else el.value = v;
+        }
+        el.addEventListener('input', updateEstimate);
+        el.addEventListener('change', updateEstimate);
+      });
+      updateEstimate();
 
       // Show thank-you preview briefly when scheduler toggle changes
       const thankyouPreview = document.getElementById('preview-thankyou');
@@ -846,6 +982,99 @@
       }
     }
     
+    // ---------- Internal price calculator ----------
+    function previewAnswers() {
+      const answers = {};
+      $$('[data-pq]', $('#preview-form')).forEach(el => {
+        const id = el.dataset.pq;
+        if (el.type === 'radio') { if (el.checked) answers[id] = el.value; }
+        else if (el.type === 'checkbox') answers[id] = el.checked;
+        else answers[id] = el.value;
+      });
+      return answers;
+    }
+
+    function updateEstimate() {
+      const box = $('#preview-estimate');
+      if (!FormCalculator.hasFormula({ lines: calcLines })) { box.style.display = 'none'; return; }
+      const r = FormCalculator.evaluate({ lines: calcLines }, questions, previewAnswers());
+      const lines = r.lines.map((l, i) => `
+        <div class="estimate-line">
+          <span>${l.op === '-' ? '− ' : ''}${escapeHtml(l.label || 'Line ' + (i + 1))}: ${l.parts.map(p => escapeHtml(String(p.value))).join(' × ') || '—'}</span>
+          <span>${formatCurrency(l.amount)}</span>
+        </div>`).join('');
+      box.innerHTML = `
+        <div style="font-size:0.75rem;text-transform:uppercase;letter-spacing:0.04em;color:var(--color-text-muted);font-weight:600;">Internal estimate — test only, not shown to customers</div>
+        <div class="preview-estimate-total">${formatCurrency(r.total)}</div>
+        ${lines}`;
+      box.style.display = 'block';
+    }
+
+    function fieldOptions(selected) {
+      let html = '<option value="number"' + (selected === 'number' ? ' selected' : '') + '>Fixed number</option>';
+      questions.forEach(q => {
+        const tag = q.field_type === 'dropdown' || q.field_type === 'radio' ? 'choice value'
+          : q.field_type === 'checkbox' ? 'checked value' : 'typed number';
+        html += `<option value="${q.id}"${selected === q.id ? ' selected' : ''}>${escapeHtml(q.prompt)} (${tag})</option>`;
+      });
+      if (selected && selected !== 'number' && !questions.some(q => q.id === selected)) {
+        html += `<option value="${selected}" selected>(deleted question)</option>`;
+      }
+      return html;
+    }
+
+    function renderCalcLines() {
+      const wrap = $('#calc-lines');
+      if (!calcLines.length) {
+        wrap.innerHTML = '<p class="text-muted text-sm">No formula yet. Click "+ Add Line".</p>';
+        updateEstimate();
+        return;
+      }
+      wrap.innerHTML = calcLines.map((line, li) => `
+        <div class="calc-line">
+          <div class="calc-line-head">
+            <select class="form-input" onchange="setLineOp(${li}, this.value)">
+              <option value="+"${line.op !== '-' ? ' selected' : ''}>+ Add</option>
+              <option value="-"${line.op === '-' ? ' selected' : ''}>− Subtract</option>
+            </select>
+            <input type="text" class="form-input" placeholder="Line label, e.g. Doors &amp; drawer fronts" value="${escapeHtml(line.label || '')}" oninput="setLineLabel(${li}, this.value)">
+            <button class="calc-x" title="Remove line" onclick="removeCalcLine(${li})">×</button>
+          </div>
+          <div class="calc-factors">
+            ${(line.factors || []).map((f, fi) => `
+              ${fi > 0 ? '<span class="calc-times">×</span>' : ''}
+              <div class="calc-factor">
+                <select onchange="setFactorSource(${li}, ${fi}, this.value)">${fieldOptions(f.source)}</select>
+                ${f.source === 'number' ? `<input type="number" step="any" value="${f.value ?? ''}" placeholder="1" oninput="setFactorValue(${li}, ${fi}, this.value)">` : ''}
+                <button class="calc-x" title="Remove" onclick="removeFactor(${li}, ${fi})">×</button>
+              </div>`).join('')}
+            <button class="btn btn-secondary btn-sm" onclick="addFactor(${li})">${(line.factors || []).length ? '× Multiply by…' : '+ Add field'}</button>
+          </div>
+        </div>`).join('');
+      updateEstimate();
+    }
+
+    function addCalcLine() {
+      calcLines.push({ label: '', op: '+', factors: [{ source: questions[0]?.id || 'number', value: questions[0] ? undefined : 1 }] });
+      renderCalcLines();
+    }
+    function removeCalcLine(li) { calcLines.splice(li, 1); renderCalcLines(); }
+    function setLineOp(li, op) { calcLines[li].op = op; updateEstimate(); }
+    function setLineLabel(li, v) { calcLines[li].label = v; updateEstimate(); }
+    function addFactor(li) {
+      (calcLines[li].factors = calcLines[li].factors || []).push({ source: 'number', value: 1 });
+      renderCalcLines();
+    }
+    function removeFactor(li, fi) { calcLines[li].factors.splice(fi, 1); renderCalcLines(); }
+    function setFactorSource(li, fi, source) {
+      calcLines[li].factors[fi] = source === 'number' ? { source, value: 1 } : { source };
+      renderCalcLines();
+    }
+    function setFactorValue(li, fi, v) {
+      calcLines[li].factors[fi].value = v === '' ? '' : parseFloat(v);
+      updateEstimate();
+    }
+
     // Tabs
     function setupTabs() {
       $$('.tab').forEach(tab => {
