@@ -188,6 +188,20 @@
     let questions = [];
     let uploadedFiles = [];
     
+    // When embedded in an iframe, tell the page around it how tall the form is, so the
+    // iframe can grow to fit (no scroll bar inside the box). Pages that don't listen ignore it.
+    (function reportHeight() {
+      if (window.parent === window) return;
+      let last = 0;
+      const send = () => {
+        const h = Math.ceil(document.documentElement.scrollHeight);
+        if (h && Math.abs(h - last) > 4) { last = h; window.parent.postMessage({ type: 'hcd-form-height', height: h }, '*'); }
+      };
+      if ('ResizeObserver' in window) new ResizeObserver(send).observe(document.body);
+      window.addEventListener('load', send);
+      setInterval(send, 1000);
+    })();
+
     async function init() {
       const slug = window.location.pathname.split('/').pop() || 'default';
       
