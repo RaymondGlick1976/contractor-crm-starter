@@ -29,6 +29,8 @@
     .deal-card-date { margin-top: 4px; display: flex; flex-direction: column; }
     .deal-card-date-label { font-weight: 600; color: var(--color-text); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.02em; }
     .deal-card-auto-off { display: inline-block; margin-top: 6px; font-size: 0.7rem; font-weight: 600; color: #b45309; background: #fef3c7; border-radius: 10px; padding: 1px 8px; }
+    .deal-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+    .deal-tag { display: inline-block; font-size: 0.7rem; font-weight: 600; color: #1e40af; background: #dbeafe; border-radius: 10px; padding: 1px 8px; }
     .deal-card-value { font-size: 0.8125rem; font-weight: 600; color: var(--color-primary); margin-top: var(--space-sm); }
     .empty-column { text-align: center; padding: var(--space-xl); color: var(--color-text-muted); font-size: 0.8125rem; }
     .drop-zone { min-height: 100px; border: 2px dashed transparent; border-radius: var(--radius-md); transition: all 0.2s; }
@@ -372,6 +374,7 @@
             </div>
             <div id="deal-photos-container" style="display:flex;flex-wrap:wrap;gap:var(--space-sm);"><p class="text-muted text-sm">No files yet.</p></div>
           </div>
+          <div class="form-section"><div class="form-group"><label class="form-label">Tags</label><input type="text" id="deal-tags" class="form-input" placeholder="e.g. Ads Lead, Referral (separate with commas)"></div></div>
           <div class="form-section"><div class="form-group"><label class="form-label">Notes</label><textarea id="deal-notes" class="form-input" rows="3"></textarea></div></div>
           <div class="form-section" id="submission-section" style="display:none;">
             <div class="form-section-title" style="cursor:pointer;" onclick="this.parentElement.classList.toggle('collapsed')">
@@ -895,6 +898,23 @@
       });
     }
     
+    // Deal tags (jobs.tags text[]). Only saved once the column exists, so older databases keep working.
+    function dealTagsEnabled() {
+      const list = (typeof allDeals !== 'undefined' && allDeals.length) ? allDeals : deals;
+      return (list || []).some(d => Object.prototype.hasOwnProperty.call(d, 'tags'));
+    }
+    function parseTags(text) {
+      const seen = new Set(), out = [];
+      String(text || '').split(',').map(t => t.trim()).filter(Boolean).forEach(t => { const k = t.toLowerCase(); if (!seen.has(k)) { seen.add(k); out.push(t); } });
+      return out;
+    }
+    function dealTagsPatch() {
+      return (dealTagsEnabled() && $('#deal-tags')) ? { tags: parseTags($('#deal-tags').value) } : {};
+    }
+    function dealTagsHtml(tags) {
+      return `<div class="deal-tags">${tags.map(t => `<span class="deal-tag">${escapeHtml(t)}</span>`).join('')}</div>`;
+    }
+
     function createDealCard(deal) {
       const card = createElement('div', { className: 'deal-card', draggable: true, dataset: { id: deal.id } });
       const customer = deal.customers, thisEvents = dealEvents.filter(e => e.job_id === deal.id);
@@ -916,6 +936,7 @@
         html += '</div>'; 
       }
       if (deal.estimated_value) html += `<div class="deal-card-value">${formatCurrency(deal.estimated_value)}</div>`;
+      if (Array.isArray(deal.tags) && deal.tags.length) html += dealTagsHtml(deal.tags);
       if (deal.automations_off) html += '<div class="deal-card-auto-off" title="Automated emails are off for this deal">⏸ Auto emails off</div>';
       card.innerHTML = html;
       
@@ -1110,6 +1131,7 @@
     
     async function openDealModal(deal = null) {
       currentDealEvents = []; currentDealItems = []; currentDealFinishes = []; currentPunchItems = []; currentDeal = deal;
+      if ($('#deal-tags')) { $('#deal-tags').value = (deal && Array.isArray(deal.tags) ? deal.tags : []).join(', '); $('#deal-tags').closest('.form-section').style.display = dealTagsEnabled() ? '' : 'none'; }
       // Hide submission section by default
       $('#submission-section').style.display = 'none';
       $('#submission-content').innerHTML = '';
@@ -1221,6 +1243,7 @@
         const invStatus = linkedInvoice.status ? `<span class="badge" style="background:${linkedInvoice.status === 'paid' ? 'var(--color-success)' : linkedInvoice.status === 'partial' ? '#f59e0b' : '#6b7280'};color:white;font-size:0.65rem;margin-left:6px;">${linkedInvoice.status}</span>` : '';
         infoHtml += `<div class="deal-view-field"><label>Linked Invoice</label><p><a href="/admin/invoices.html" style="color:var(--color-primary);text-decoration:none;">${linkedInvoice.invoice_number} - ${linkedInvoice.title}</a>${invStatus}</p></div>`;
       }
+      if (Array.isArray(deal.tags) && deal.tags.length) infoHtml += `<div class="deal-view-field"><label>Tags</label>${dealTagsHtml(deal.tags)}</div>`;
       $('#deal-view-info').innerHTML = infoHtml;
 
       // Events
@@ -1830,6 +1853,7 @@
           estimated_value: parseFloat($('#deal-value').value) || null, 
           quote_id: $('#deal-quote').value || null, 
           notes: $('#deal-notes').value, 
+          ...dealTagsPatch(),
           job_items: currentDealItems, 
           job_finishes: currentDealFinishes, 
           updated_at: new Date().toISOString() 
@@ -1862,7 +1886,7 @@
     
     async function saveDeal() {
       const id = $('#deal-id').value;
-      const data = { name: $('#deal-name').value, customer_id: $('#deal-customer').value || null, stage: $('#deal-stage').value, estimated_value: parseFloat($('#deal-value').value) || null, quote_id: $('#deal-quote').value || null, notes: $('#deal-notes').value, job_items: currentDealItems, job_finishes: currentDealFinishes, updated_at: new Date().toISOString() };
+      const data = { name: $('#deal-name').value, customer_id: $('#deal-customer').value || null, stage: $('#deal-stage').value, estimated_value: parseFloat($('#deal-value').value) || null, quote_id: $('#deal-quote').value || null, notes: $('#deal-notes').value, job_items: currentDealItems, job_finishes: currentDealFinishes, ...dealTagsPatch(), updated_at: new Date().toISOString() };
       if (!data.name) { showToast('Deal name is required', 'error'); return; }
       const prevDeal = id ? deals.find(d => d.id === id) : null;
       if (prevDeal && prevDeal.stage !== data.stage) {

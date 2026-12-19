@@ -206,6 +206,11 @@
                     <div class="calc-note">The deal pipeline stage each lead from this form starts in.</div>
                   </div>
                   <div class="form-group">
+                    <label class="form-label">Tag New Leads</label>
+                    <input type="text" id="form-lead-tags" class="form-input" placeholder="e.g. Ads Lead (separate several with commas)">
+                    <div class="calc-note" id="form-lead-tags-note">Every deal from this form gets these tags, shown on the deal card.</div>
+                  </div>
+                  <div class="form-group">
                     <label class="form-label">URL Slug</label>
                     <div class="flex gap-sm items-center">
                       <span class="text-muted text-sm">/book/</span>
@@ -550,6 +555,10 @@
       $('#form-name').value = currentForm.name;
       $('#form-active').checked = currentForm.is_active !== false;
       renderStageSelect(currentForm.default_stage || 'new-lead');
+      const tagsReady = Object.prototype.hasOwnProperty.call(currentForm, 'lead_tags');
+      $('#form-lead-tags').value = (currentForm.lead_tags || []).join(', ');
+      $('#form-lead-tags').disabled = !tagsReady;
+      $('#form-lead-tags-note').textContent = tagsReady ? 'Every deal from this form gets these tags, shown on the deal card.' : 'Needs a database update before it can be used.';
       $('#form-slug').value = currentForm.slug;
       $('#form-header-title').value = currentForm.header_title || '';
       $('#form-header-desc').value = currentForm.header_description || '';
@@ -594,6 +603,7 @@
         slug: $('#form-slug').value,
         is_active: $('#form-active').checked,
         default_stage: $('#form-stage').value || 'new-lead',
+        ...(Object.prototype.hasOwnProperty.call(currentForm, 'lead_tags') ? { lead_tags: [...new Set($('#form-lead-tags').value.split(',').map(t => t.trim()).filter(Boolean))] } : {}),
         header_title: $('#form-header-title').value,
         header_description: $('#form-header-desc').value,
         primary_color: $('#form-color').value,
@@ -690,6 +700,7 @@
           thank_you_message:      original.thank_you_message,
           thank_you_redirect_url: original.thank_you_redirect_url || null,
           default_stage:          original.default_stage,
+          ...(Object.prototype.hasOwnProperty.call(original, 'lead_tags') ? { lead_tags: original.lead_tags || [] } : {}),
           calculator:             original.calculator || null,
           is_active:              false,
           submission_count:       0

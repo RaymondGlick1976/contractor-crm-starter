@@ -130,6 +130,7 @@ exports.handler = async (event) => {
         name: dealName,
         customer_id: customerId,
         stage: defaultStage,
+        ...(Array.isArray(form?.lead_tags) && form.lead_tags.length ? { tags: form.lead_tags } : {}),
         notes: data.service_details || '',
       }])
       .select()
