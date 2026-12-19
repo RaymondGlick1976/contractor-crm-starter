@@ -201,6 +201,11 @@
                     <input type="text" id="form-name" class="form-input" placeholder="e.g., Kitchen Consultation">
                   </div>
                   <div class="form-group">
+                    <label class="form-label">Put New Leads In Stage</label>
+                    <select id="form-stage" class="form-input"></select>
+                    <div class="calc-note">The deal pipeline stage each lead from this form starts in.</div>
+                  </div>
+                  <div class="form-group">
                     <label class="form-label">URL Slug</label>
                     <div class="flex gap-sm items-center">
                       <span class="text-muted text-sm">/book/</span>
@@ -441,6 +446,7 @@
     let questions = [];
     let calcLines = [];
     let libraryItems = [];
+    let stageList = [], pipelineList = [];
     let pendingChoiceValues = {};
     const baseUrl = window.location.origin;
     
@@ -451,6 +457,15 @@
         const { data } = await supabase.from('items_catalog').select('id, name, default_price').eq('is_active', true).order('name');
         libraryItems = data || [];
       } catch (e) { libraryItems = []; }
+      try {
+        const supabase = await app.waitForSupabase();
+        const [st, pl] = await Promise.all([
+          supabase.from('job_stages').select('*').order('sort_order'),
+          supabase.from('pipelines').select('*').order('sort_order')
+        ]);
+        stageList = (st.data || []).filter(x => x.is_active !== false);
+        pipelineList = pl.error ? [] : (pl.data || []);
+      } catch (e) { stageList = []; pipelineList = []; }
       setupTabs();
     }
     
@@ -534,6 +549,7 @@
       $('#form-id').value = currentForm.id;
       $('#form-name').value = currentForm.name;
       $('#form-active').checked = currentForm.is_active !== false;
+      renderStageSelect(currentForm.default_stage || 'new-lead');
       $('#form-slug').value = currentForm.slug;
       $('#form-header-title').value = currentForm.header_title || '';
       $('#form-header-desc').value = currentForm.header_description || '';
@@ -577,6 +593,7 @@
         name: $('#form-name').value,
         slug: $('#form-slug').value,
         is_active: $('#form-active').checked,
+        default_stage: $('#form-stage').value || 'new-lead',
         header_title: $('#form-header-title').value,
         header_description: $('#form-header-desc').value,
         primary_color: $('#form-color').value,
@@ -1091,6 +1108,24 @@
           </div>
         </div>`).join('');
       updateEstimate();
+    }
+
+    function renderStageSelect(selected) {
+      const opt = st => `<option value="${escapeHtml(st.stage_id)}"${st.stage_id === selected ? ' selected' : ''}>${escapeHtml(st.label || st.stage_id)}</option>`;
+      let html = '';
+      if (pipelineList.length > 1) {
+        const def = (pipelineList.find(p => p.is_default) || pipelineList[0]).id;
+        pipelineList.forEach(p => {
+          const list = stageList.filter(st => (st.pipeline_id || def) === p.id);
+          if (list.length) html += `<optgroup label="${escapeHtml(p.name)}">${list.map(opt).join('')}</optgroup>`;
+        });
+      } else {
+        html = stageList.map(opt).join('');
+      }
+      if (selected && !stageList.some(st => st.stage_id === selected)) {
+        html = `<option value="${escapeHtml(selected)}" selected>${escapeHtml(selected)} (stage not found)</option>` + html;
+      }
+      $('#form-stage').innerHTML = html;
     }
 
     function itemOptions(selected) {
