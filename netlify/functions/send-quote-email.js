@@ -9,10 +9,16 @@ exports.handler = async (event) => {
 
   const auth = await requireStaff(event);
   if (auth.response) return auth.response;
-  const supabase = auth.db; // acts as the signed-in staff member → only their business's data
+  let params;
+  try { params = JSON.parse(event.body || '{}'); } catch (e) { return { statusCode: 400, body: JSON.stringify({ error: 'Bad request' }) }; }
+  // auth.db acts as the signed-in staff member → only their business's data
+  return sendQuoteEmail(auth.db, params, { sender: await getUserSender(auth) });
+};
 
+// Also used server-side by form-quote.js (automatic quote from a booking form) with the
+// service-role client: orgId is then the quote's own business and every read is scoped to it.
+async function sendQuoteEmail(supabase, { quoteId, customMessage, customSubject, cc, bcc }, { sender = { name: '', email: '' }, orgId = null } = {}) {
   try {
-    const { quoteId, customMessage, customSubject, cc, bcc } = JSON.parse(event.body);
 
     if (!quoteId) {
       return { statusCode: 400, body: JSON.stringify({ error: 'Quote ID required' }) };
@@ -25,7 +31,7 @@ exports.handler = async (event) => {
       .eq('id', quoteId)
       .single();
 
-    if (quoteError || !quote) {
+    if (quoteError || !quote || (orgId && quote.org_id !== orgId)) {
       return { statusCode: 404, body: JSON.stringify({ error: 'Quote not found' }) };
     }
 
@@ -81,11 +87,12 @@ exports.handler = async (event) => {
     const { data: settingsData } = await supabase
       .from('settings')
       .select('value')
+      .eq('org_id', quote.org_id)
       .eq('key', 'company')
       .single();
     
     const company = settingsData?.value || {};
-    const { data: brandingRow } = await supabase.from('settings').select('value').eq('key', 'branding').maybeSingle();
+    const { data: brandingRow } = await supabase.from('settings').select('value').eq('org_id', quote.org_id).eq('key', 'branding').maybeSingle();
     const branding = brandingRow?.value || {};
     const brandColor = branding.color || '#3e855f';
     const companyName = company.name || 'Our team';
@@ -97,6 +104,7 @@ exports.handler = async (event) => {
     const { data: template } = await supabase
       .from('email_templates')
       .select('*')
+      .eq('org_id', quote.org_id)
       .eq('template_type', 'quote')
       .eq('is_active', true)
       .limit(1)
@@ -199,7 +207,6 @@ exports.handler = async (event) => {
     const emailSubject = customSubject || resolvedSubject;
 
     // Sent from the user's own address, with a copy to them (see user-sender.js)
-    const sender = await getUserSender(auth);
     const { response, sentFrom, cc: copiedTo } = await sendAsUser({
       apiKey: resendApiKey,
       sender,
@@ -218,6 +225,7 @@ exports.handler = async (event) => {
     // Log the sent email
     try {
       await supabase.from('email_logs').insert({
+        org_id: quote.org_id,
         template_id: template?.id || null,
         customer_id: customer.id,
         to_email: customer.email,
@@ -254,4 +262,6 @@ exports.handler = async (event) => {
     console.error('Error:', err);
     return { statusCode: 500, body: JSON.stringify({ error: err.message }) };
   }
-};
+}
+
+exports.sendQuoteEmail = sendQuoteEmail;

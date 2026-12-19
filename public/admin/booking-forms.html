@@ -281,6 +281,21 @@
                   <p class="text-muted text-sm" style="margin-top:0;">Staff only — customers never see the values or the total. Give each answer a value (edit a question), then build the formula: each line multiplies its fields together, and the lines add up to the total.</p>
                   <div id="calc-lines"></div>
                   <p class="calc-note">Tip: click the fields in the preview to test the total. Save Changes to keep the formula.</p>
+                  <div style="border-top: 1px solid var(--color-border); margin-top: var(--space-md); padding-top: var(--space-md);">
+                    <div class="toggle-row">
+                      <span class="toggle-label"><strong>Create a quote</strong> on the new deal when the form is submitted</span>
+                      <label class="toggle-switch"><input type="checkbox" id="calc-create-quote"><span class="toggle-slider"></span></label>
+                    </div>
+                    <div class="toggle-row">
+                      <span class="toggle-label"><strong>Email the quote</strong> to the customer automatically (off = saved as a draft for you to send)</span>
+                      <label class="toggle-switch"><input type="checkbox" id="calc-email-quote"><span class="toggle-slider"></span></label>
+                    </div>
+                    <div class="form-group" style="margin-top: var(--space-sm);">
+                      <label class="form-label">Quote Title</label>
+                      <input type="text" id="calc-quote-title" class="form-input" placeholder="e.g. Cabinet Refinishing Quote">
+                    </div>
+                    <p class="calc-note">Each line becomes one quote line at its calculated amount, using the Library item you pick on the line (name, description, photo); lines that come to $0 are left off. Tax rate, deposit, valid days and terms come from Settings → Quote Settings.</p>
+                  </div>
                 </div>
               </div>
               
@@ -425,11 +440,17 @@
     let currentForm = null;
     let questions = [];
     let calcLines = [];
+    let libraryItems = [];
     let pendingChoiceValues = {};
     const baseUrl = window.location.origin;
     
     async function init() {
       await loadForms();
+      try {
+        const supabase = await app.waitForSupabase();
+        const { data } = await supabase.from('items_catalog').select('id, name, default_price').eq('is_active', true).order('name');
+        libraryItems = data || [];
+      } catch (e) { libraryItems = []; }
       setupTabs();
     }
     
@@ -530,6 +551,9 @@
       $('#thank-you-redirect-url').value = currentForm.thank_you_redirect_url || '';
       
       calcLines = JSON.parse(JSON.stringify(currentForm.calculator?.lines || []));
+      $('#calc-create-quote').checked = currentForm.calculator?.create_quote === true;
+      $('#calc-email-quote').checked = currentForm.calculator?.email_quote === true;
+      $('#calc-quote-title').value = currentForm.calculator?.quote_title || '';
 
       updateEmbedCodes();
       renderQuestions();
@@ -567,7 +591,12 @@
         thank_you_title: $('#thank-you-title').value,
         thank_you_message: $('#thank-you-message').value,
         thank_you_redirect_url: $('#thank-you-redirect-url').value || null,
-        calculator: { lines: calcLines },
+        calculator: {
+          lines: calcLines,
+          create_quote: $('#calc-create-quote').checked,
+          email_quote: $('#calc-create-quote').checked && $('#calc-email-quote').checked,
+          quote_title: $('#calc-quote-title').value.trim() || null
+        },
         updated_at: new Date().toISOString()
       };
       
@@ -1046,6 +1075,10 @@
             <input type="text" class="form-input" placeholder="Line label, e.g. Doors &amp; drawer fronts" value="${escapeHtml(line.label || '')}" oninput="setLineLabel(${li}, this.value)">
             <button class="calc-x" title="Remove line" onclick="removeCalcLine(${li})">×</button>
           </div>
+          <div class="calc-line-head">
+            <span class="text-sm text-muted" style="white-space:nowrap;">Quote item</span>
+            <select class="form-input" onchange="setLineItem(${li}, this.value)">${itemOptions(line.item_id)}</select>
+          </div>
           <div class="calc-factors">
             ${(line.factors || []).map((f, fi) => `
               ${fi > 0 ? '<span class="calc-times">×</span>' : ''}
@@ -1058,6 +1091,20 @@
           </div>
         </div>`).join('');
       updateEstimate();
+    }
+
+    function itemOptions(selected) {
+      let html = '<option value="">— Use the line label —</option>';
+      libraryItems.forEach(i => { html += `<option value="${i.id}"${selected === i.id ? ' selected' : ''}>${escapeHtml(i.name)}</option>`; });
+      if (selected && !libraryItems.some(i => i.id === selected)) html += `<option value="${selected}" selected>(item not found)</option>`;
+      return html;
+    }
+    function setLineItem(li, id) {
+      calcLines[li].item_id = id || null;
+      if (id && !calcLines[li].label) {
+        const it = libraryItems.find(i => i.id === id);
+        if (it) { calcLines[li].label = it.name; renderCalcLines(); }
+      }
     }
 
     function addCalcLine() {

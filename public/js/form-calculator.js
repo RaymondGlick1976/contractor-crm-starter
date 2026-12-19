@@ -7,10 +7,15 @@
 //   text / textarea  : not used — the typed answer is read as a number
 //
 // booking_forms.calculator (JSONB)
-//   { lines: [ { label, op: '+'|'-', factors: [ { source: '<question id>'|'number', value? } ] } ] }
+//   { lines: [ { label, op: '+'|'-', item_id?, factors: [ { source: '<question id>'|'number', value? } ] } ],
+//     create_quote, email_quote, quote_title }
+//   item_id = Library item (items_catalog) the line becomes on the auto-created quote
 //   Total = sum of lines; each line = its factors multiplied together.
 
-(function (global) {
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.FormCalculator = factory();
+})(typeof window !== 'undefined' ? window : this, function () {
   function parseNumber(v) {
     if (v === null || v === undefined || v === '') return 0;
     if (typeof v === 'number') return isFinite(v) ? v : 0;
@@ -51,7 +56,7 @@
       const amount = parts.length ? parts.reduce((p, x) => p * x.value, 1) : 0;
       const sign = line.op === '-' ? -1 : 1;
       out.total += sign * amount;
-      out.lines.push({ label: line.label || '', op: line.op === '-' ? '-' : '+', parts, amount });
+      out.lines.push({ label: line.label || '', item_id: line.item_id || null, op: line.op === '-' ? '-' : '+', parts, amount });
     });
     out.total = Math.round(out.total * 100) / 100;
     return out;
@@ -61,5 +66,5 @@
     return !!(calculator && Array.isArray(calculator.lines) && calculator.lines.some(l => (l.factors || []).length));
   }
 
-  global.FormCalculator = { parseNumber, questionValue, evaluate, hasFormula };
-})(window);
+  return { parseNumber, questionValue, evaluate, hasFormula };
+});

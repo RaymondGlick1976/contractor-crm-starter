@@ -1,5 +1,6 @@
 const { createClient } = require('@supabase/supabase-js');
 const { signToken, getSiteUrl } = require('./utils');
+const { createQuoteFromForm } = require('./form-quote');
 
 const supabase = createClient(
   process.env.SUPABASE_URL,
@@ -162,6 +163,14 @@ exports.handler = async (event) => {
 
     if (subError) throw subError;
 
+    // Internal price calculator → quote on the deal (emailed if the form says so).
+    // Never fails the submission.
+    const quoteResult = await createQuoteFromForm(supabase, {
+      form, customerId, deal,
+      answers: data.custom_answers || {},
+      customerName: `${data.first_name} ${data.last_name}`
+    });
+
     // Also link uploaded attachments to the deal in customer_uploads so they
     // appear in the deal's "Files" panel (which reads from this table, not
     // from booking_submissions.attachments).
@@ -252,6 +261,14 @@ exports.handler = async (event) => {
             attachmentUrls.forEach((url, i) => {
               emailBody += `Photo ${i + 1}: ${url}\n`;
             });
+          }
+
+          if (quoteResult && quoteResult.quote) {
+            emailBody += `\n=== Automatic Quote ===\n`;
+            emailBody += `Quote ${quoteResult.quote.quote_number}: ${new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(quoteResult.total)}\n`;
+            emailBody += quoteResult.emailed ? `Emailed to the customer.\n` : (form?.calculator?.email_quote ? `Email to the customer FAILED — open the quote and send it.\n` : `Saved as a draft — review and send it.\n`);
+          } else if (quoteResult && quoteResult.error) {
+            emailBody += `\n=== Automatic Quote ===\nCould not create the quote: ${quoteResult.error}\n`;
           }
 
           emailBody += `\n=== Form Details ===\n`;
